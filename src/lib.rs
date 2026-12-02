@@ -19,6 +19,8 @@ pub mod view;
 use std::collections::BTreeMap;
 #[cfg(any(feature = "context", feature = "envelope", feature = "i18n"))]
 use std::sync::Arc;
+#[cfg(feature = "context")]
+use std::sync::Mutex;
 
 use laravel::config::{Config, Env, Section};
 use laravel::container::Registrar;
@@ -29,7 +31,7 @@ use laravel::http::Request;
 use serde_json::Value;
 
 #[cfg(feature = "context")]
-use context::{ContextRegistry, ContextSpec, RouteEntry};
+use context::{ContextRegistry, ContextSpec, RouteEntry, SharedRouteIndex};
 #[cfg(feature = "envelope")]
 use envelope::ClientShare;
 #[cfg(feature = "i18n")]
@@ -146,24 +148,29 @@ impl ServiceProvider for SaolaServiceProvider {
 
         #[cfg(feature = "context")]
         #[allow(unused_variables)]
-        let route_index = {
+        let (shared_registry, shared_route_index) = {
             let primary = if saola_config.primary_host.is_empty() {
                 app.config().app.url.clone()
             } else {
                 saola_config.primary_host.clone()
             };
+            let registry = Arc::new(Mutex::new(self.context_registry.clone()));
+            let shared_index = SharedRouteIndex::new(Arc::clone(&registry), primary);
             app.instance(self.context_registry.clone());
-            match self.context_registry.build_index(&primary) {
-                Ok(index) => {
-                    let index = Arc::new(index);
-                    app.instance_as(Arc::clone(&index));
-                    Some(index)
+            app.instance(shared_index.clone());
+
+            let shared_for_singleton = shared_index.clone();
+            app.singleton(move |_| {
+                let shared = shared_for_singleton.clone();
+                async move {
+                    shared
+                        .index()
+                        .map(|arc| (*arc).clone())
+                        .map_err(|err| laravel::Error::msg(err.to_string()))
                 }
-                Err(error) => {
-                    tracing::error!(error = %error, "Failed to build Saola RouteIndex");
-                    None
-                }
-            }
+            });
+
+            (registry, shared_index)
         };
 
         #[cfg(feature = "envelope")]
@@ -198,12 +205,19 @@ impl ServiceProvider for SaolaServiceProvider {
         {
             app.instance(self.module_registry.clone());
             self.module_registry.register_all(app);
+            let specs = shared_registry
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .contexts()
+                .to_vec();
+            self.module_registry
+                .register_context_routes(app, specs, Arc::clone(&shared_registry));
         }
 
         #[cfg(feature = "view")]
         if self.enable_view_helpers {
             let resolver = Arc::clone(&text_resolver);
-            let routes = route_index.clone();
+            let routes = Some(shared_route_index.clone());
             app.views().minijinja(move |env| {
                 view::register_minijinja_helpers(env, Arc::clone(&resolver), routes.clone());
             });
@@ -216,8 +230,9 @@ pub mod prelude {
 
     #[cfg(feature = "context")]
     pub use crate::context::{
-        ContextError, ContextHosts, ContextLinksRule, ContextRegistry, ContextSpec, ContextTarget,
-        HrefOptions, RouteEntry, RouteIndex, current_context, set_current_context,
+        ContextError, ContextHosts, ContextLinksRule, ContextRegistry, ContextRoute, ContextRoutes,
+        ContextSpec, ContextTarget, HrefOptions, RouteEntry, RouteIndex, SetCurrentContext,
+        SharedRouteIndex, current_context, set_current_context,
     };
 
     #[cfg(feature = "envelope")]

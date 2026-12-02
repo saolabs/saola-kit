@@ -3,14 +3,14 @@ use std::sync::Arc;
 
 use laravel::view::minijinja::{self, Error as JinjaError, ErrorKind, Value as JinjaValue};
 
-use crate::context::{HrefOptions, RouteIndex, current_context};
+use crate::context::{HrefOptions, SharedRouteIndex, current_context};
 use crate::i18n::TextResolver;
 
 /// Registers Saola MiniJinja helper functions (`text`, `trans`, and `href`) on `env`.
 pub fn register_minijinja_helpers(
     env: &mut minijinja::Environment<'static>,
     resolver: Arc<TextResolver>,
-    routes: Option<Arc<RouteIndex>>,
+    routes: Option<SharedRouteIndex>,
 ) {
     let resolver_text = Arc::clone(&resolver);
     let text_fn = move |key: &str, default: Option<&str>| -> String {
@@ -19,7 +19,7 @@ pub fn register_minijinja_helpers(
     env.add_function("text", text_fn.clone());
     env.add_function("trans", text_fn);
 
-    if let Some(index) = routes {
+    if let Some(shared) = routes {
         env.add_function(
             "href",
             move |name: &str, params: Option<JinjaValue>| -> Result<String, JinjaError> {
@@ -38,6 +38,9 @@ pub fn register_minijinja_helpers(
                 if let Some(ctx) = current_context() {
                     options.context = Some(ctx);
                 }
+                let index = shared
+                    .index()
+                    .map_err(|err| JinjaError::new(ErrorKind::InvalidOperation, err.to_string()))?;
                 index.href(name, &string_params, &options).map_err(|err| {
                     JinjaError::new(ErrorKind::InvalidOperation, err.to_string())
                 })

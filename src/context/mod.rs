@@ -1,10 +1,14 @@
 pub mod hosts;
 pub mod route_index;
+pub mod router;
 
 pub use hosts::{ContextError, ContextHosts};
 pub use route_index::{
     ClientContextMeta, ClientLinkEntry, ClientLinks, ContextLinksRule, ContextSpec, ContextTarget,
     HrefOptions, RouteEntry, RouteIndex,
+};
+pub use router::{
+    ContextRoute, ContextRoutes, SetCurrentContext, SharedRouteIndex, join_uri,
 };
 
 const CONTEXT_KEY: &str = "saola.current_context";
