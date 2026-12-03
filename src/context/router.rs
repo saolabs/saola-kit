@@ -101,6 +101,7 @@ pub fn join_uri(base: &str, segment: &str) -> String {
 
 /// Strips a leading `/api` prefix when mounting onto Laravel's `.api(...)` group,
 /// which already prepends `/api` automatically.
+#[cfg(any(feature = "module", test))]
 pub(crate) fn strip_api_prefix(prefix: &str) -> String {
     let trimmed = prefix.trim().trim_matches('/');
     if trimmed.is_empty() || trimmed == "api" {

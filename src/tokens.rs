@@ -113,12 +113,24 @@ impl TokenStore {
 
     pub fn generate_secret() -> String {
         const ALPHABET: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        let mut bytes = [0u8; 40];
-        getrandom::fill(&mut bytes).expect("OS CSPRNG should supply 40 random bytes");
-        bytes
-            .iter()
-            .map(|b| ALPHABET[(*b as usize) % ALPHABET.len()] as char)
-            .collect()
+        const SECRET_LEN: usize = 40;
+        // 248 = 62 * 4: reject 248..=255 so every character in ALPHABET is equally likely.
+        const UNBIASED_LIMIT: u8 = (256 - (256 % ALPHABET.len())) as u8;
+
+        let mut out = String::with_capacity(SECRET_LEN);
+        let mut buf = [0u8; 64];
+        while out.len() < SECRET_LEN {
+            getrandom::fill(&mut buf).expect("OS CSPRNG should supply random bytes");
+            for &b in &buf {
+                if b < UNBIASED_LIMIT {
+                    out.push(ALPHABET[(b as usize) % ALPHABET.len()] as char);
+                    if out.len() == SECRET_LEN {
+                        break;
+                    }
+                }
+            }
+        }
+        out
     }
 
     pub async fn create_token(
