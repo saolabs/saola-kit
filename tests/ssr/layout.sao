@@ -1,0 +1,5 @@
+<template>
+<div class="shell"><nav><a href="{{ site_url('about') }}">{{ text('nav.about') }}</a></nav>
+@useBlock('doc')
+</div>
+</template>

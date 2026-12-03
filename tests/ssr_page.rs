@@ -1,0 +1,146 @@
+//! SSR trọn vòng: template Jinja do `saola-compiler` sinh (`tests/ssr/*.html`, nguồn `.sao` cạnh đó; sinh lại bằng
+//! `rust-saoc view-ssr tests/ssr/X.sao > tests/ssr/X.html`) được `PageResponse::ssr` render trong laravel-rust thật.
+#![cfg(feature = "view")]
+
+mod common;
+
+use std::sync::Arc;
+
+use laravel::http::Request;
+use laravel::testing::prelude::*;
+use saola_kit::SaolaServiceProvider;
+use saola_kit::context::{ContextSpec, RouteEntry, set_current_context};
+use saola_kit::envelope::{ClientAuthProjection, ClientAuthUser, render};
+use saola_kit::i18n::MemoryLanguageStore;
+use saola_kit::view::SsrSite;
+use serde_json::json;
+
+struct Site;
+impl SsrSite for Site {
+    fn url(&self, slug: &str, locale: Option<&str>) -> String {
+        format!("https://site.test/{}/{slug}", locale.unwrap_or("-"))
+    }
+    fn app_url(&self, path: &str, _: Option<&str>) -> String {
+        format!("https://app.site.test{path}")
+    }
+    fn asset(&self, path: &str, _: Option<&str>) -> String {
+        format!("https://cdn.site.test/{path}")
+    }
+    fn languages(&self) -> serde_json::Value {
+        json!(["vi", "en"])
+    }
+}
+
+const SHELL: &str = "<html><head><title>{{ saola_ssr_meta_title }}</title><meta name=\"description\" content=\"{{ saola_ssr_meta_description }}\"></head><body><div id=\"app\">{{ saola_ssr_html | safe }}</div></body></html>";
+
+fn page(request: &Request, login: bool) -> laravel::http::Response {
+    set_current_context("web");
+    let mut page = render(
+        "web.landing",
+        json!({ "name": "Lan", "n": 7, "rows": [{"l": "A", "c": 1}, {"l": "B", "c": 2}] }),
+    )
+    .shell("t::shell")
+    .locale("vi")
+    .ssr("t::landing")
+    .ssr_system("__layout__", "t::")
+    .ssr_system("__component__", "t::");
+    if login {
+        page = page.auth(ClientAuthProjection::authenticated(
+            "web",
+            ClientAuthUser::new(1).with_field("name", "Lan"),
+        ));
+    }
+    page.into_response_for(request)
+}
+
+fn app(dir: &std::path::Path) -> laravel::Application {
+    let store = Arc::new(MemoryLanguageStore::new());
+    store
+        .insert_json(
+            "vi",
+            1,
+            r#"{"nav":{"about":"Giới thiệu"},"landing":{"hello":"Chào :name!","description":"Mô tả :Name"}}"#,
+        )
+        .unwrap();
+    let provider = SaolaServiceProvider::new()
+        .with_context(ContextSpec::new("web").with_hosts(["app.test"]))
+        .with_route(RouteEntry::new("web.home", "/trang-chu"))
+        .with_language_store(store)
+        .with_ssr_site(Arc::new(Site));
+    let view_dir = dir.to_path_buf();
+    common::configure()
+        .with_providers(move |providers| {
+            providers.add(provider);
+        })
+        .with_views(move |views, _| {
+            views.namespace("t", &view_dir);
+        })
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route.get("/landing", async |request: Request| page(&request, false));
+                route.get("/landing-in", async |request: Request| page(&request, true));
+            });
+        })
+        .create()
+}
+
+fn setup() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("saola_kit_ssr_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in ["layout", "badge", "landing"] {
+        let src = std::fs::read_to_string(format!("{}/tests/ssr/{f}.html", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        std::fs::write(dir.join(format!("{f}.html")), src).unwrap();
+    }
+    std::fs::write(dir.join("shell.html"), SHELL).unwrap();
+    dir
+}
+
+#[tokio::test]
+async fn trang_ssr_co_marker_meta_va_helper() {
+    let dir = setup();
+    let app = app(&dir);
+    let res = app.get("/landing").await;
+    res.assert_ok()
+        // meta lấy từ @section, text() thay :name / :Name
+        .assert_see("<title>Trang Lan</title>")
+        .assert_see("content=\"Mô tả Lan\"")
+        // thân trang + layout, marker có viewId gốc
+        .assert_see("Chào Lan!")
+        .assert_see("<!--s:v:")
+        .assert_see("-block-doc-s-->")
+        .assert_see("Giới thiệu")
+        // helper site_* của ứng dụng và route() theo context
+        .assert_see("https://site.test/vi/about")
+        .assert_see("https://app.site.test/agents")
+        .assert_see("http://app.test/trang-chu")
+        .assert_see("<i class=")
+        // sprintf / json_encode / count / include component
+        .assert_see("Lan-7")
+        .assert_see("[{&quot;l&quot;:&quot;A&quot;")
+        .assert_see("sdoc-2o3-s-->2<!--")
+        .assert_see("-e1o1-s-->A<!--")
+        .assert_see("-e1o2-s-->2<!--")
+        .assert_see("<span class=\"")
+        // khách
+        .assert_see("khách")
+        .assert_dont_see("xin chào");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn trang_ssr_nhanh_dang_nhap_va_json_khong_render() {
+    let dir = setup();
+    let app = app(&dir);
+    app.get("/landing-in")
+        .await
+        .assert_ok()
+        .assert_see("xin chào Lan")
+        .assert_dont_see("khách");
+    // yêu cầu SPA vẫn nhận phong bì JSON, không có HTML SSR
+    app.get("/landing")
+        .header("x-saola-client", "2")
+        .await
+        .assert_ok()
+        .assert_dont_see("<!--s:v:");
+    let _ = std::fs::remove_dir_all(&dir);
+}

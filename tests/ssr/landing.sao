@@ -1,0 +1,21 @@
+<script setup>
+    @props({ name: 'x', n: 0, rows: [] })
+</script>
+<template>
+@extends(__layout__ + 'layout')
+@section('meta:title', 'Trang ' + name)
+@section('meta:description', text('landing.description', {name: name}))
+@block('doc')
+<h1>{{ text('landing.hello', {name: name}) }}</h1>
+<p>{{ sprintf('%s-%d', name, n) }} {{ json_encode(rows) }} {{ count(rows) }}</p>
+<a href="{{ route('web.home') }}">home</a> <a href="{{ site_app_url('/agents') }}">app</a> <i>{{ site_locale() }}</i>
+@if(auth().check())
+<u>xin chào {{ auth().user()['name'] }}</u>
+@else
+<u>khách</u>
+@endif
+@foreach(rows as r)
+@include(__component__ + 'badge', {label: r['l'], count: r['c']})
+@endforeach
+@endblock
+</template>

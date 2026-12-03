@@ -1,0 +1,2 @@
+{% set label = label | default('') %}{% set count = count | default(0) %}<!--s:v:{{ __VIEW_ID__ }}-s--><span class="{{ __VIEW_ID__ }}-e1 badge"><!--s:o:{{ __VIEW_ID__ }}-e1o1-s-->{{ '' if (label) is none else (label) }}<!--s:o:{{ __VIEW_ID__ }}-e1o1-e--> (<!--s:o:{{ __VIEW_ID__ }}-e1o2-s-->{{ '' if (count) is none else (count) }}<!--s:o:{{ __VIEW_ID__ }}-e1o2-e-->)</span>
+<!--s:v:{{ __VIEW_ID__ }}-e-->

@@ -19,7 +19,7 @@ pub mod view;
 
 #[cfg(feature = "i18n")]
 use std::collections::BTreeMap;
-#[cfg(any(feature = "context", feature = "envelope", feature = "i18n"))]
+#[cfg(any(feature = "context", feature = "envelope", feature = "i18n", feature = "view"))]
 use std::sync::Arc;
 #[cfg(feature = "context")]
 use std::sync::Mutex;
@@ -69,6 +69,8 @@ pub struct SaolaServiceProvider {
     language_scopes: BTreeMap<String, ScopeDefinition>,
     #[cfg(feature = "view")]
     enable_view_helpers: bool,
+    #[cfg(feature = "view")]
+    ssr_site: Option<Arc<dyn view::SsrSite>>,
 }
 
 impl std::fmt::Debug for SaolaServiceProvider {
@@ -134,6 +136,14 @@ impl SaolaServiceProvider {
     #[cfg(feature = "view")]
     pub fn with_minijinja_helpers(mut self) -> Self {
         self.enable_view_helpers = true;
+        self
+    }
+
+    /// Cấp các hàm `site_url/site_app_url/site_asset/site_languages` cho template SSR (bật luôn helper MiniJinja).
+    #[cfg(feature = "view")]
+    pub fn with_ssr_site(mut self, site: Arc<dyn view::SsrSite>) -> Self {
+        self.enable_view_helpers = true;
+        self.ssr_site = Some(site);
         self
     }
 }
@@ -224,8 +234,9 @@ impl ServiceProvider for SaolaServiceProvider {
         if self.enable_view_helpers {
             let resolver = Arc::clone(&text_resolver);
             let routes = Some(shared_route_index.clone());
+            let site = self.ssr_site.clone();
             app.views().minijinja(move |env| {
-                view::register_minijinja_helpers(env, Arc::clone(&resolver), routes.clone());
+                view::register_ssr_helpers(env, Arc::clone(&resolver), routes.clone(), site.clone());
             });
         }
     }

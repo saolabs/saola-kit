@@ -1,0 +1,6 @@
+<script setup>
+    @props({ label: '', count: 0 })
+</script>
+<template>
+<span class="badge">{{ label }} ({{ count }})</span>
+</template>

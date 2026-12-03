@@ -1,9 +1,13 @@
 pub mod auth;
 pub mod context_state;
 pub mod share;
+#[cfg(feature = "view")]
+pub mod ssr;
 
 use laravel::http::{IntoResponse, Json, Request, Response, StatusCode};
 use serde::Serialize;
+#[cfg(feature = "view")]
+use serde_json::Value;
 
 pub use auth::{ClientAuthProjection, ClientAuthUser, ClientGuardState};
 pub use context_state::{AppBootConfig, ViewContextState};
@@ -157,6 +161,16 @@ pub struct PageResponse<T> {
     view_revision: Option<String>,
     language_revision: Option<String>,
     headers: Vec<(String, String)>,
+    #[cfg(feature = "view")]
+    ssr: Option<SsrSpec>,
+}
+
+#[cfg(feature = "view")]
+#[derive(Debug, Clone)]
+struct SsrSpec {
+    template: String,
+    site: Option<Value>,
+    system: Vec<(String, String)>,
 }
 
 #[derive(Serialize)]
@@ -188,7 +202,37 @@ impl<T: Serialize> PageResponse<T> {
             view_revision: None,
             language_revision: None,
             headers: Vec::new(),
+            #[cfg(feature = "view")]
+            ssr: None,
         }
+    }
+
+    /// Render the page on the server with the compiled Jinja template `template` (output of
+    /// `rust-saoc view-ssr`). The shell receives `saola_ssr_html` (print with `| safe`) and
+    /// `saola_ssr_meta.<title|description|…>` taken from the template's `@section('meta:…')` blocks.
+    #[cfg(feature = "view")]
+    pub fn ssr(mut self, template: impl Into<String>) -> Self {
+        self.ssr = Some(SsrSpec { template: template.into(), site: None, system: Vec::new() });
+        self
+    }
+
+    /// System string constants the template composes names with (`__layout__`, `__component__`, `__page__`, …):
+    /// the view-name prefix, e.g. `ssr_system("__layout__", "web.layouts.")` makes `@extends(__layout__ + 'main')` load `web.layouts.main`.
+    #[cfg(feature = "view")]
+    pub fn ssr_system(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        if let Some(spec) = self.ssr.as_mut() {
+            spec.system.push((name.into(), value.into()));
+        }
+        self
+    }
+
+    /// Public site data exposed to the template as `__site`.
+    #[cfg(feature = "view")]
+    pub fn ssr_site(mut self, site: Value) -> Self {
+        if let Some(spec) = self.ssr.as_mut() {
+            spec.site = Some(site);
+        }
+        self
     }
 
     pub fn shell(mut self, template: impl Into<String>) -> Self {
@@ -276,6 +320,14 @@ impl<T: Serialize> PageResponse<T> {
             None => safe_inline_json(&AppBootConfig::default()),
         };
 
+        // Lỗi SSR không được làm hỏng trang: ghi log, shell vẫn có bản CSR để client tự dựng.
+        #[cfg(feature = "view")]
+        let ssr_out = self.ssr.as_ref().and_then(|spec| {
+            ssr::render_page(spec.template.as_str(), spec.site.as_ref(), &spec.system, &self.data, &self.view_key, &self.locale, self.auth.as_ref())
+                .map_err(|e| tracing::error!(error = %e, template = %spec.template, "SSR render failed"))
+                .ok()
+        });
+
         let payload = ShellViewPayload {
             saola_view: self.view_key,
             saola_data: self.data,
@@ -287,9 +339,16 @@ impl<T: Serialize> PageResponse<T> {
             saola_context: self.context,
         };
 
-        let mut response = laravel::view::view(self.shell, payload)
-            .with_status(self.status)
-            .into_response();
+        #[allow(unused_mut)]
+        let mut shell_view = laravel::view::view(self.shell.clone(), payload);
+        #[cfg(feature = "view")]
+        if let Some(out) = ssr_out {
+            shell_view = shell_view.with_html("saola_ssr_html", out.html);
+            for (key, html) in out.meta {
+                shell_view = shell_view.with_html(format!("saola_ssr_meta_{key}"), html);
+            }
+        }
+        let mut response = shell_view.with_status(self.status).into_response();
 
         if let Some(rev) = self.view_revision {
             response = response.with_header(HEADER_VIEW_REVISION, rev);

@@ -14,7 +14,7 @@ Core Saola toolkit for **Laravel for Rust** (`laravel-rust`), providing the Saol
 | `tokens` | no | Laravel Sanctum-compatible `personal_access_tokens` store and `SanctumGuard<U>` (`Authenticate::via`) |
 | `repository` | no | `PageParams`, `PageResult`, and `CursorParams` pagination helpers |
 | `smtp` | no | SMTP delivery through Laravel mail, using STARTTLS or implicit TLS |
-| `view` | no | MiniJinja `text`, `trans`, and `href` helpers |
+| `view` | no | SSR for compiled Saola templates: the full MiniJinja helper contract (`text/trans/__`, `route/href`, `truthy`, `empty`, `index_of`, `count`, `sprintf`, `json_encode`, `auth_user`, optional `site_*` via `SsrSite`) and `PageResponse::ssr` |
 | `full` | no | Enables all library features above |
 
 Pass-through database driver features (`database-postgres`, `database-mysql`, `database-sqlite`) are also exposed for standalone builds when needed, without forcing a driver on consuming applications.
@@ -81,3 +81,22 @@ Set both credential variables for authenticated servers. Omit both for an
 unauthenticated relay. Use Laravel's usual `mail::to(...).send(...)` and
 `mail::to(...).queue(...)` APIs. The transport sends Laravel's MIME unchanged,
 including attachments, and passes Bcc recipients only in the SMTP envelope.
+
+## Server-side rendering (`view` feature)
+
+`saola-compiler` emits a Jinja template per `.sao` view (`rust-saoc view-ssr X.sao`) with the hydration markers the
+client expects. Put the compiled templates in a view namespace and render the page on first load:
+
+```rust
+render("web.landing", props)
+    .shell("web::shell")            // prints {{ saola_ssr_html | safe }}, {{ saola_ssr_meta_title }} …
+    .ssr("web::landing")            // compiled template
+    .ssr_system("__layout__", "web::layouts.")   // prefixes used by @extends/@include
+    .ssr_system("__component__", "web::components.")
+    .into_response_for(&request)
+```
+
+SPA/JSON requests keep getting the envelope; an SSR failure is logged and the shell still boots the client.
+`@section('meta:title' | 'meta:description' | …)` become `saola_ssr_meta_title`, `saola_ssr_meta_description`, …
+Register site helpers with `SaolaServiceProvider::with_ssr_site(Arc<dyn SsrSite>)`. The helper list is a contract with
+`saola_compiler::view::SSR_HELPERS`; `tests/ssr_contract.rs` fails when one is missing.
