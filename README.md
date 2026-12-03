@@ -13,6 +13,7 @@ Core Saola toolkit for **Laravel for Rust** (`laravel-rust`), providing the Saol
 | `module` | yes | Ordered `SaolaModule` & `ModuleRegistry` |
 | `tokens` | no | Laravel Sanctum-compatible `personal_access_tokens` store and `SanctumGuard<U>` (`Authenticate::via`) |
 | `repository` | no | `PageParams`, `PageResult`, and `CursorParams` pagination helpers |
+| `smtp` | no | SMTP delivery through Laravel mail, using STARTTLS or implicit TLS |
 | `view` | no | MiniJinja `text`, `trans`, and `href` helpers |
 | `full` | no | Enables all library features above |
 
@@ -52,3 +53,31 @@ route.middleware(Authenticate::via::<SanctumGuard<User>>()).group(|route| {
     route.get("/chat/me", chat::me);
 });
 ```
+
+## SMTP mail (`smtp` feature)
+
+Enable `smtp` on the `saola-kit` Cargo dependency and register
+`SaolaServiceProvider` as shown above. Select the SMTP mailer in the
+application's environment:
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.example.com
+MAIL_SCHEME=smtp
+MAIL_PORT=587
+MAIL_USERNAME=mailer
+MAIL_PASSWORD=replace-with-your-smtp-password
+MAIL_FROM_ADDRESS=notifications@example.com
+MAIL_FROM_NAME="Example"
+```
+
+| `MAIL_SCHEME` | Connection | Default port |
+| --- | --- | --- |
+| `smtp` or omitted | Requires STARTTLS | 587 |
+| `smtps` | TLS from connection start | 465 |
+| `none` | Plaintext for loopback relays without credentials | 25 |
+
+Set both credential variables for authenticated servers. Omit both for an
+unauthenticated relay. Use Laravel's usual `mail::to(...).send(...)` and
+`mail::to(...).queue(...)` APIs. The transport sends Laravel's MIME unchanged,
+including attachments, and passes Bcc recipients only in the SMTP envelope.

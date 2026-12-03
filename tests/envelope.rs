@@ -185,3 +185,61 @@ async fn envelope_page_response_view_context_and_share_work_over_http() {
             "view": "home.index"
         }));
 }
+
+#[tokio::test]
+async fn page_response_escapes_inline_script_json_in_html_shell() {
+    let dir = std::env::temp_dir().join(format!("saola_kit_shell_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("shell.html"),
+        "<html lang=\"{{ saola_locale }}\"><title>{{ saola_title }}</title><script>window.APP_CONFIGS={{ saola_boot_json | safe }};</script><script id=\"env\">{{ saola_envelope_json | safe }}</script></html>",
+    )
+    .unwrap();
+
+    let view_dir = dir.clone();
+    let app = common::configure()
+        .with_views(move |views, _| {
+            views.namespace("shelltest", &view_dir);
+        })
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route.get("/html-page", async |request: Request| {
+                    let mut boot = AppBootConfig::new();
+                    boot.context = Some("web".to_owned());
+                    boot.shared
+                        .insert("danger".to_owned(), json!("</script><img onerror=1> & \u{2028}"));
+
+                    render("web.pages.home", json!({ "bio": "</script><b>hi</b>" }))
+                        .shell("shelltest::shell")
+                        .boot_config(boot)
+                        .title("VN360Plus")
+                        .locale("vi")
+                        .context("web")
+                        .view_revision("rev-1")
+                        .into_response_for(&request)
+                });
+            });
+        })
+        .create();
+
+    let html_res = app.get("/html-page").await;
+    html_res
+        .assert_ok()
+        .assert_header(HEADER_VIEW_REVISION, "rev-1")
+        .assert_see("<html lang=\"vi\"><title>VN360Plus</title>")
+        .assert_see("\\u003c/script\\u003e\\u003cb\\u003ehi\\u003c/b\\u003e")
+        .assert_see("\\u003c/script\\u003e\\u003cimg onerror=1\\u003e \\u0026 \\u2028")
+        .assert_dont_see("</script><b>hi</b>");
+
+    app.get("/html-page")
+        .header(HEADER_CLIENT, "2")
+        .await
+        .assert_ok()
+        .assert_header(HEADER_ENVELOPE, "1")
+        .assert_json(json!({
+            "data": { "bio": "</script><b>hi</b>" },
+            "view": "web.pages.home"
+        }));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

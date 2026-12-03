@@ -10,6 +10,8 @@ pub mod masks;
 pub mod module;
 #[cfg(feature = "repository")]
 pub mod repository;
+#[cfg(feature = "smtp")]
+mod smtp;
 #[cfg(feature = "tokens")]
 pub mod tokens;
 #[cfg(feature = "view")]
@@ -139,10 +141,14 @@ impl SaolaServiceProvider {
 impl ServiceProvider for SaolaServiceProvider {
     fn config(&self, config: &mut Config, env: &Env) {
         config.discover(env!("CARGO_CRATE_NAME"), env);
+        #[cfg(feature = "smtp")]
+        smtp::configure(config, env);
     }
 
     fn register(&self, app: &mut Registrar) {
         let _ = app;
+        #[cfg(feature = "smtp")]
+        smtp::register(app);
         #[cfg(any(feature = "context", feature = "i18n"))]
         let saola_config = app.config().section::<SaolaConfig>().clone();
 

@@ -19,14 +19,16 @@ i18n = ["dep:sha2", "dep:hex"]
 module = ["context"]
 tokens = ["laravel-rust/database", "dep:sha2", "dep:hex", "dep:subtle", "dep:getrandom"]
 repository = ["laravel-rust/database"]
+smtp = ["dep:lettre"]
 view = ["laravel-rust/minijinja", "i18n", "context"]
 database-postgres = ["laravel-rust/database-postgres"]
 database-mysql = ["laravel-rust/database-mysql"]
 database-sqlite = ["laravel-rust/database-sqlite"]
-full = ["context", "envelope", "masks", "i18n", "module", "tokens", "repository", "view"]
+full = ["context", "envelope", "masks", "i18n", "module", "tokens", "repository", "smtp", "view"]
 
 [dependencies]
 laravel-rust = { version = "0.1", default-features = false }
+lettre = { version = "0.11.25", optional = true, default-features = false, features = ["smtp-transport", "tokio1-rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"

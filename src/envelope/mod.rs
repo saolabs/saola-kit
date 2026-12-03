@@ -148,6 +148,10 @@ pub struct PageResponse<T> {
     view_key: String,
     data: T,
     shell: String,
+    boot_config: Option<AppBootConfig>,
+    title: Option<String>,
+    locale: String,
+    context: String,
     auth: Option<ClientAuthProjection>,
     status: StatusCode,
     view_revision: Option<String>,
@@ -162,6 +166,11 @@ struct ShellViewPayload<T> {
     #[serde(skip_serializing_if = "Option::is_none")]
     saola_auth: Option<ClientAuthProjection>,
     saola_envelope_json: String,
+    saola_boot_json: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    saola_title: Option<String>,
+    saola_locale: String,
+    saola_context: String,
 }
 
 impl<T: Serialize> PageResponse<T> {
@@ -170,6 +179,10 @@ impl<T: Serialize> PageResponse<T> {
             view_key: view_key.into(),
             data,
             shell: "app".to_owned(),
+            boot_config: None,
+            title: None,
+            locale: "vi".to_owned(),
+            context: "web".to_owned(),
             auth: None,
             status: StatusCode::OK,
             view_revision: None,
@@ -180,6 +193,26 @@ impl<T: Serialize> PageResponse<T> {
 
     pub fn shell(mut self, template: impl Into<String>) -> Self {
         self.shell = template.into();
+        self
+    }
+
+    pub fn boot_config(mut self, boot_config: AppBootConfig) -> Self {
+        self.boot_config = Some(boot_config);
+        self
+    }
+
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    pub fn locale(mut self, locale: impl Into<String>) -> Self {
+        self.locale = locale.into();
+        self
+    }
+
+    pub fn context(mut self, context: impl Into<String>) -> Self {
+        self.context = context.into();
         self
     }
 
@@ -232,18 +265,26 @@ impl<T: Serialize> PageResponse<T> {
             return self.into_envelope().into_response();
         }
 
-        let envelope_json = serde_json::to_string(&EnvelopeBody {
+        let envelope_json = safe_inline_json(&EnvelopeBody {
             data: &self.data,
             view: Some(self.view_key.clone()),
             auth: self.auth.clone(),
-        })
-        .unwrap_or_else(|_| "{}".to_owned());
+        });
+
+        let boot_json = match &self.boot_config {
+            Some(boot) => safe_inline_json(boot),
+            None => safe_inline_json(&AppBootConfig::default()),
+        };
 
         let payload = ShellViewPayload {
             saola_view: self.view_key,
             saola_data: self.data,
             saola_auth: self.auth,
             saola_envelope_json: envelope_json,
+            saola_boot_json: boot_json,
+            saola_title: self.title,
+            saola_locale: self.locale,
+            saola_context: self.context,
         };
 
         let mut response = laravel::view::view(self.shell, payload)
@@ -262,6 +303,22 @@ impl<T: Serialize> PageResponse<T> {
 
         response
     }
+}
+
+fn safe_inline_json<T: Serialize>(value: &T) -> String {
+    let raw = serde_json::to_string(value).unwrap_or_else(|_| "{}".to_owned());
+    let mut escaped = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '<' => escaped.push_str("\\u003c"),
+            '>' => escaped.push_str("\\u003e"),
+            '&' => escaped.push_str("\\u0026"),
+            '\u{2028}' => escaped.push_str("\\u2028"),
+            '\u{2029}' => escaped.push_str("\\u2029"),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
 }
 
 /// Convenience constructor for [`PageResponse`], matching `saola::render(view, data)`.
