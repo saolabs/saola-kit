@@ -1,4 +1,5 @@
 pub mod hosts;
+pub(crate) mod perm;
 pub mod route_index;
 pub mod router;
 
@@ -18,6 +19,8 @@ const CONTEXT_KEY: &str = "saola.current_context";
 pub struct ContextRegistry {
     contexts: Vec<ContextSpec>,
     routes: Vec<RouteEntry>,
+    #[cfg(feature = "permission")]
+    permissions: saola_permission::RoutePermissionRegistry,
 }
 
 impl ContextRegistry {
@@ -33,6 +36,18 @@ impl ContextRegistry {
     pub fn add_route(&mut self, entry: RouteEntry) -> &mut Self {
         self.routes.push(entry);
         self
+    }
+
+    /// Permission matrix filled in as routes are named under `permission`-aware scopes; hand it to
+    /// `saola_permission::RouteAccess` for `can_route` and the permission catalog.
+    #[cfg(feature = "permission")]
+    pub fn permissions(&self) -> &saola_permission::RoutePermissionRegistry {
+        &self.permissions
+    }
+
+    #[cfg(feature = "permission")]
+    pub(crate) fn permissions_mut(&mut self) -> &mut saola_permission::RoutePermissionRegistry {
+        &mut self.permissions
     }
 
     pub fn contexts(&self) -> &[ContextSpec] {

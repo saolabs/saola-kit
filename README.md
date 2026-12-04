@@ -15,9 +15,24 @@ Core Saola toolkit for **Laravel for Rust** (`laravel-rust`), providing the Saol
 | `repository` | no | `PageParams`, `PageResult`, and `CursorParams` pagination helpers |
 | `smtp` | no | SMTP delivery through Laravel mail, using STARTTLS or implicit TLS |
 | `view` | no | SSR for compiled Saola templates: the full MiniJinja helper contract (`text/trans/__`, `route/href`, `truthy`, `empty`, `index_of`, `count`, `sprintf`, `json_encode`, `auth_user`, optional `site_*` via `SsrSite`) and `PageResponse::ssr` |
+| `permission` | no | Route-level permission groups on the context router: `ctx.module_with`, `ctx.require`, `ctx.enforce_with::<User>()`, `route.permission(..)` (needs `saola-permission`) |
 | `full` | no | Enables all library features above |
 
 Pass-through database driver features (`database-postgres`, `database-mysql`, `database-sqlite`) are also exposed for standalone builds when needed, without forcing a driver on consuming applications.
+
+## Route permissions (`permission` feature)
+
+Declare permissions where the routes are defined; they are enforced (401/403) and recorded in the permission matrix once:
+
+```rust
+ctx.enforce_with::<User>();
+ctx.module_with("categories", "categories", &[Operation::Access], |m| {
+    m.get("/", index).permission(&[Operation::Read]).name("index"); // call permission() BEFORE name()
+});
+let matrix = shared_route_index.permissions(); // feed RouteAccess
+```
+
+`ctx.require(&[ops], |g| ..)` adds a permission group without changing URLs or names.
 
 ## Setup
 

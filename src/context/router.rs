@@ -6,6 +6,7 @@ use laravel::http::{IntoMiddleware, Method, Middleware, Next, Request, Response}
 use laravel::routing::{Handler, Route, Router};
 
 use super::hosts::ContextError;
+use super::perm::{PermScope, RoutePerm};
 use super::{ContextRegistry, ContextSpec, RouteEntry, RouteIndex, set_current_context};
 
 /// Lazily builds and caches a [`RouteIndex`] from a shared [`ContextRegistry`]
@@ -24,6 +25,17 @@ impl SharedRouteIndex {
             primary_url: primary_url.into(),
             built: Arc::new(OnceLock::new()),
         }
+    }
+
+    /// Snapshot of the permission matrix collected while routes were registered. Pass it to
+    /// `saola_permission::RouteAccess::new` (call after the app booted: routes register lazily).
+    #[cfg(feature = "permission")]
+    pub fn permissions(&self) -> saola_permission::RoutePermissionRegistry {
+        self.registry
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .permissions()
+            .clone()
     }
 
     pub fn index(&self) -> Result<Arc<RouteIndex>, ContextError> {
@@ -124,6 +136,7 @@ pub struct ContextRoutes<'a> {
     uri_prefix: String,
     name_prefix: String,
     registry: Arc<Mutex<ContextRegistry>>,
+    perm: PermScope,
 }
 
 impl<'a> ContextRoutes<'a> {
@@ -140,6 +153,7 @@ impl<'a> ContextRoutes<'a> {
             uri_prefix: join_uri("", &uri_prefix.into()),
             name_prefix,
             registry,
+            perm: PermScope::default(),
         }
     }
 
@@ -175,6 +189,57 @@ impl<'a> ContextRoutes<'a> {
         prefix: &str,
         routes: impl FnOnce(&mut ContextRoutes<'_>),
     ) {
+        let perm = self.perm.module(slug.trim_matches('.'));
+        self.module_scoped(slug, prefix, perm, routes);
+    }
+
+    /// Like [`Self::module`], declaring the operations required on the module itself
+    /// (`->permission(...)` on a module in PHP). Routes inherit them; only `Access` reaches nested modules.
+    #[cfg(feature = "permission")]
+    pub fn module_with(
+        &mut self,
+        slug: &str,
+        prefix: &str,
+        permissions: &[saola_permission::Operation],
+        routes: impl FnOnce(&mut ContextRoutes<'_>),
+    ) {
+        let perm = self.perm.module_with(slug.trim_matches('.'), permissions);
+        self.module_scoped(slug, prefix, perm, routes);
+    }
+
+    /// Operations required by every route registered inside `routes` (a permission group, no
+    /// URL or name change), e.g. `ctx.require(&[Operation::Access], |ctx| { .. })`.
+    #[cfg(feature = "permission")]
+    pub fn require(
+        &mut self,
+        permissions: &[saola_permission::Operation],
+        routes: impl FnOnce(&mut ContextRoutes<'_>),
+    ) {
+        let mut child = ContextRoutes {
+            router: &mut *self.router,
+            spec: self.spec.clone(),
+            uri_prefix: self.uri_prefix.clone(),
+            name_prefix: self.name_prefix.clone(),
+            registry: Arc::clone(&self.registry),
+            perm: self.perm.group(permissions),
+        };
+        routes(&mut child);
+    }
+
+    /// From here on (this scope and its children), routes carrying permission requirements get a
+    /// `RequirePermission<U>` middleware. Without it the declarations are only recorded.
+    #[cfg(feature = "permission")]
+    pub fn enforce_with<U: laravel::auth::Authenticatable + saola_permission::PermissionSubject>(&mut self) {
+        self.perm.enforce_with::<U>();
+    }
+
+    fn module_scoped(
+        &mut self,
+        slug: &str,
+        prefix: &str,
+        perm: PermScope,
+        routes: impl FnOnce(&mut ContextRoutes<'_>),
+    ) {
         let next_uri = join_uri(&self.uri_prefix, prefix);
         let slug_clean = slug.trim_matches('.');
         let next_name = match (self.name_prefix.is_empty(), slug_clean.is_empty()) {
@@ -193,6 +258,7 @@ impl<'a> ContextRoutes<'a> {
                 uri_prefix: next_uri,
                 name_prefix: next_name,
                 registry,
+                perm,
             };
             routes(&mut child);
         } else {
@@ -203,6 +269,7 @@ impl<'a> ContextRoutes<'a> {
                     uri_prefix: next_uri,
                     name_prefix: next_name,
                     registry,
+                    perm,
                 };
                 routes(&mut child);
             });
@@ -219,6 +286,7 @@ impl<'a> ContextRoutes<'a> {
         let uri_prefix = self.uri_prefix.clone();
         let name_prefix = self.name_prefix.clone();
         let registry = Arc::clone(&self.registry);
+        let perm = self.perm.clone();
 
         self.router.middleware(middleware).group(move |r| {
             let mut child = ContextRoutes {
@@ -227,6 +295,7 @@ impl<'a> ContextRoutes<'a> {
                 uri_prefix,
                 name_prefix,
                 registry,
+                perm,
             };
             routes(&mut child);
         });
@@ -244,6 +313,12 @@ impl<'a> ContextRoutes<'a> {
         let hosts = self.spec.hosts.clone();
         let registry = Arc::clone(&self.registry);
         let route = self.router.on(methods, uri, handler);
+        let perm = RoutePerm::new(
+            &self.perm,
+            &context_slug,
+            methods.iter().map(|m| m.as_str().to_owned()).collect(),
+            route,
+        );
         ContextRoute {
             route,
             full_uri,
@@ -251,6 +326,7 @@ impl<'a> ContextRoutes<'a> {
             context_slug,
             hosts,
             registry,
+            perm,
         }
     }
 
@@ -311,6 +387,7 @@ impl<'a> ContextRoutes<'a> {
         let hosts = self.spec.hosts.clone();
         let registry = Arc::clone(&self.registry);
         let route = self.router.any(uri, handler);
+        let perm = RoutePerm::new(&self.perm, &context_slug, vec!["ANY".to_owned()], route);
         ContextRoute {
             route,
             full_uri,
@@ -318,6 +395,7 @@ impl<'a> ContextRoutes<'a> {
             context_slug,
             hosts,
             registry,
+            perm,
         }
     }
 }
@@ -330,6 +408,7 @@ pub struct ContextRoute<'a> {
     context_slug: String,
     hosts: Vec<String>,
     registry: Arc<Mutex<ContextRegistry>>,
+    perm: RoutePerm,
 }
 
 impl<'a> ContextRoute<'a> {
@@ -354,14 +433,23 @@ impl<'a> ContextRoute<'a> {
             .iter()
             .any(|entry| entry.full_name == full_name);
         if !exists {
-            let mut entry = RouteEntry::new(full_name, &self.full_uri).with_context(&self.context_slug);
+            let mut entry = RouteEntry::new(full_name.clone(), &self.full_uri).with_context(&self.context_slug);
             if !self.hosts.is_empty() {
                 entry = entry.with_hosts(self.hosts.iter().map(String::as_str));
             }
             guard.add_route(entry);
+            self.perm.record(&mut guard, &full_name);
         }
         drop(guard);
 
+        self
+    }
+
+    /// Operations required on this route, on top of those inherited from its module and groups.
+    /// Call it before [`Self::name`]: the permission matrix row is recorded when the route is named.
+    #[cfg(feature = "permission")]
+    pub fn permission(mut self, operations: &[saola_permission::Operation]) -> Self {
+        self.perm.add(self.route, operations);
         self
     }
 

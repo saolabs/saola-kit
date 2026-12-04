@@ -1,6 +1,6 @@
 [package]
 name = "saola-kit"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -21,6 +21,7 @@ envelope = []
 masks = []
 i18n = ["dep:sha2", "dep:hex"]
 module = ["context"]
+permission = ["context", "dep:saola-permission"]
 tokens = ["laravel-rust/database", "dep:sha2", "dep:hex", "dep:subtle", "dep:getrandom"]
 repository = []
 smtp = ["dep:lettre"]
@@ -28,22 +29,23 @@ view = ["laravel-rust/minijinja", "i18n", "context", "envelope"]
 database-postgres = ["laravel-rust/database-postgres"]
 database-mysql = ["laravel-rust/database-mysql"]
 database-sqlite = ["laravel-rust/database-sqlite"]
-full = ["context", "envelope", "masks", "i18n", "module", "tokens", "repository", "smtp", "view"]
+full = ["context", "envelope", "masks", "i18n", "module", "tokens", "repository", "smtp", "view", "permission"]
 
 [dependencies]
-laravel-rust = { version = "0.1", default-features = false }
+laravel-rust = { version = ">=0.1, <0.3", default-features = false }
 lettre = { version = "0.11.25", optional = true, default-features = false, features = ["smtp-transport", "tokio1-rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 tracing = "0.1"
+saola-permission = { version = "0.1.1", path = "../saola-permission", optional = true }
 sha2 = { version = "0.11", optional = true }
 hex = { version = "0.4", optional = true }
 subtle = { version = "2", optional = true }
 getrandom = { version = "0.4", optional = true }
 
 [dev-dependencies]
-laravel-rust = { version = "0.1", default-features = false, features = ["database-sqlite", "minijinja"] }
+laravel-rust = { version = ">=0.1, <0.3", default-features = false, features = ["database-sqlite", "minijinja"] }
 tokio = { version = "1", features = ["macros"] }
 
 [lints.clippy]
