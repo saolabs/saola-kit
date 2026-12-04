@@ -31,6 +31,8 @@ impl SsrSite for Site {
     }
 }
 
+const MESSAGES: &str = r#"{"nav":{"about":"Giới thiệu"},"landing":{"hello":"Chào :name!","description":"Mô tả :Name"}}"#;
+
 const SHELL: &str = "<html><head><title>{{ saola_ssr_meta_title }}</title><meta name=\"description\" content=\"{{ saola_ssr_meta_description }}\"></head><body><div id=\"app\">{{ saola_ssr_html | safe }}</div></body></html>";
 
 fn page(request: &Request, login: bool) -> laravel::http::Response {
@@ -56,11 +58,7 @@ fn page(request: &Request, login: bool) -> laravel::http::Response {
 fn app(dir: &std::path::Path) -> laravel::Application {
     let store = Arc::new(MemoryLanguageStore::new());
     store
-        .insert_json(
-            "vi",
-            1,
-            r#"{"nav":{"about":"Giới thiệu"},"landing":{"hello":"Chào :name!","description":"Mô tả :Name"}}"#,
-        )
+        .insert_json("vi", 1, MESSAGES)
         .unwrap();
     let provider = SaolaServiceProvider::new()
         .with_context(ContextSpec::new("web").with_hosts(["app.test"]))
@@ -100,6 +98,7 @@ async fn trang_ssr_co_marker_meta_va_helper() {
     let dir = setup();
     let app = app(&dir);
     let res = app.get("/landing").await;
+    dump_for_hydrate_gate(&res.text());
     res.assert_ok()
         // meta lấy từ @section, text() thay :name / :Name
         .assert_see("<title>Trang Lan</title>")
@@ -143,4 +142,21 @@ async fn trang_ssr_nhanh_dang_nhap_va_json_khong_render() {
         .assert_ok()
         .assert_dont_see("<!--s:v:");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Cổng hydrate của saola-compiler (`gates/hydrate.sh`) đặt `SSR_DUMP=<thư mục>`: ghi phần `#app` do KIT render (đúng HTML người dùng nhận)
+/// và id gốc, để client thật hydrate lại bằng JS của cùng các tệp `.sao`.
+fn dump_for_hydrate_gate(body: &str) {
+    let Ok(dir) = std::env::var("SSR_DUMP") else { return };
+    let start = body.find("<div id=\"app\">").expect("shell có #app") + "<div id=\"app\">".len();
+    let end = body.rfind("</div></body>").expect("shell đóng #app");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(format!("{dir}/landing.html"), &body[start..end]).unwrap();
+    let meta = json!({
+        "locale": "vi",
+        "messages": serde_json::from_str::<serde_json::Value>(MESSAGES).unwrap(),
+        "viewId": saola_kit::envelope::ssr::root_view_id("web.landing"),
+        "data": { "name": "Lan", "n": 7, "rows": [{"l": "A", "c": 1}, {"l": "B", "c": 2}] },
+    });
+    std::fs::write(format!("{dir}/landing.json"), meta.to_string()).unwrap();
 }
