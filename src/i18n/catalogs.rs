@@ -46,11 +46,23 @@ pub struct ScopedClientConfig {
 pub struct ClientCatalogs {
     resolver: TextResolver,
     scopes: BTreeMap<String, ScopeDefinition>,
+    contexts: Vec<String>,
 }
 
 impl ClientCatalogs {
     pub fn new(resolver: TextResolver, scopes: BTreeMap<String, ScopeDefinition>) -> Self {
-        Self { resolver, scopes }
+        Self { resolver, scopes, contexts: Vec::new() }
+    }
+
+    /// Scope = context: key là `{context}.key`, nên mỗi context đã khai tự có từ điển là nhánh `{context}`
+    /// mà không cần `add_scope` (scope khai tường minh vẫn thắng). Như `ClientCatalogs::definition` của PHP.
+    pub fn with_contexts<I, S>(mut self, contexts: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.contexts = contexts.into_iter().map(Into::into).collect();
+        self
     }
 
     pub fn add_scope(&mut self, name: impl Into<String>, definition: ScopeDefinition) -> &mut Self {
@@ -59,10 +71,15 @@ impl ClientCatalogs {
     }
 
     pub fn definition(&self, scope: &str) -> Result<Vec<String>, I18nError> {
-        let def = self
-            .scopes
-            .get(scope)
-            .ok_or_else(|| I18nError::UnknownScope(scope.to_owned()))?;
+        let implicit;
+        let def = match self.scopes.get(scope) {
+            Some(def) => def,
+            None if self.contexts.iter().any(|c| c == scope) => {
+                implicit = ScopeDefinition::new([scope]);
+                &implicit
+            }
+            None => return Err(I18nError::UnknownScope(scope.to_owned())),
+        };
         for path in &def.keys {
             if path.is_empty() || path == "*" || path.starts_with('.') || path.ends_with('.') {
                 return Err(I18nError::InvalidScopePath(path.clone()));

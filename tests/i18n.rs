@@ -240,3 +240,18 @@ fn client_catalogs_matches_php_scope_hash_and_held_filtering() {
         assert_eq!(kept.catalogs.len(), 2, "failed for {garbage:?}");
     }
 }
+
+#[test]
+fn context_la_scope_ngam_dinh_khong_can_khai_bao() {
+    let store = Arc::new(MemoryLanguageStore::new());
+    store
+        .insert_json("vi", 1, r#"{"web":{"save":"Lưu"},"admin":{"secret":"Ẩn"}}"#)
+        .unwrap();
+    let resolver = TextResolver::new(store, "vi", "en");
+    let catalogs = ClientCatalogs::new(resolver, BTreeMap::new()).with_contexts(["web"]);
+
+    let cfg = catalogs.client_config("web", Some("vi"), None, None).unwrap();
+    assert_eq!(LanguageTree::get(&cfg.catalogs["vi"].messages, "web.save"), Some("Lưu"));
+    assert_eq!(LanguageTree::get(&cfg.catalogs["vi"].messages, "admin.secret"), None);
+    assert!(catalogs.client_config("admin", Some("vi"), None, None).is_err(), "không phải context đã khai");
+}
