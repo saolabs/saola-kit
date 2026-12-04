@@ -171,6 +171,7 @@ struct SsrSpec {
     template: String,
     site: Option<Value>,
     system: Vec<(String, String)>,
+    container: String,
 }
 
 #[derive(Serialize)]
@@ -185,6 +186,9 @@ struct ShellViewPayload<T> {
     saola_title: Option<String>,
     saola_locale: String,
     saola_context: String,
+    /// JSON for `<script type="application/json" data-ref="saola-ssr">`: tells the client to hydrate instead of mount.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    saola_ssr_boot_json: Option<String>,
 }
 
 impl<T: Serialize> PageResponse<T> {
@@ -212,7 +216,7 @@ impl<T: Serialize> PageResponse<T> {
     /// `saola_ssr_meta.<title|description|…>` taken from the template's `@section('meta:…')` blocks.
     #[cfg(feature = "view")]
     pub fn ssr(mut self, template: impl Into<String>) -> Self {
-        self.ssr = Some(SsrSpec { template: template.into(), site: None, system: Vec::new() });
+        self.ssr = Some(SsrSpec { template: template.into(), site: None, system: Vec::new(), container: "#app-root".to_owned() });
         self
     }
 
@@ -222,6 +226,15 @@ impl<T: Serialize> PageResponse<T> {
     pub fn ssr_system(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         if let Some(spec) = self.ssr.as_mut() {
             spec.system.push((name.into(), value.into()));
+        }
+        self
+    }
+
+    /// CSS selector of the element that holds the server-rendered HTML (default `#app-root`), echoed to the client boot script.
+    #[cfg(feature = "view")]
+    pub fn ssr_container(mut self, selector: impl Into<String>) -> Self {
+        if let Some(spec) = self.ssr.as_mut() {
+            spec.container = selector.into();
         }
         self
     }
@@ -328,6 +341,18 @@ impl<T: Serialize> PageResponse<T> {
                 .ok()
         });
 
+        #[cfg(feature = "view")]
+        let ssr_boot_json = match (&self.ssr, &ssr_out) {
+            (Some(spec), Some(_)) => Some(safe_inline_json(&serde_json::json!({
+                "container": spec.container,
+                "view": self.view_key,
+                "viewId": ssr::root_view_id(&self.view_key),
+            }))),
+            _ => None,
+        };
+        #[cfg(not(feature = "view"))]
+        let ssr_boot_json: Option<String> = None;
+
         let payload = ShellViewPayload {
             saola_view: self.view_key,
             saola_data: self.data,
@@ -337,6 +362,7 @@ impl<T: Serialize> PageResponse<T> {
             saola_title: self.title,
             saola_locale: self.locale,
             saola_context: self.context,
+            saola_ssr_boot_json: ssr_boot_json,
         };
 
         #[allow(unused_mut)]

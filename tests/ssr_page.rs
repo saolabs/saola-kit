@@ -33,7 +33,7 @@ impl SsrSite for Site {
 
 const MESSAGES: &str = r#"{"nav":{"about":"Giới thiệu"},"landing":{"hello":"Chào :name!","description":"Mô tả :Name"}}"#;
 
-const SHELL: &str = "<html><head><title>{{ saola_ssr_meta_title }}</title><meta name=\"description\" content=\"{{ saola_ssr_meta_description }}\"></head><body><div id=\"app\">{{ saola_ssr_html | safe }}</div></body></html>";
+const SHELL: &str = "<html><head><title>{{ saola_ssr_meta_title }}</title><meta name=\"description\" content=\"{{ saola_ssr_meta_description }}\"></head><body><div id=\"app\">{{ saola_ssr_html | safe }}</div><script type=\"application/json\" data-ref=\"saola-ssr\">{{ saola_ssr_boot_json | default('') | safe }}</script></body></html>";
 
 fn page(request: &Request, login: bool) -> laravel::http::Response {
     set_current_context("web");
@@ -120,6 +120,8 @@ async fn trang_ssr_co_marker_meta_va_helper() {
         .assert_see("-e1o1-s-->A<!--")
         .assert_see("-e1o2-s-->2<!--")
         .assert_see("<span class=\"")
+        // boot script cho client: hydrate thay vì mount
+        .assert_see("data-ref=\"saola-ssr\">{\"container\":\"#app-root\",\"view\":\"web.landing\",\"viewId\":\"rfd237d14\"}")
         // khách
         .assert_see("khách")
         .assert_dont_see("xin chào");
@@ -149,7 +151,7 @@ async fn trang_ssr_nhanh_dang_nhap_va_json_khong_render() {
 fn dump_for_hydrate_gate(body: &str) {
     let Ok(dir) = std::env::var("SSR_DUMP") else { return };
     let start = body.find("<div id=\"app\">").expect("shell có #app") + "<div id=\"app\">".len();
-    let end = body.rfind("</div></body>").expect("shell đóng #app");
+    let end = body.rfind("</div><script type=").expect("shell đóng #app");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(format!("{dir}/landing.html"), &body[start..end]).unwrap();
     let meta = json!({
