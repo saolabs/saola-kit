@@ -11,7 +11,7 @@ pub mod module;
 #[cfg(feature = "repository")]
 pub mod repository;
 #[cfg(feature = "smtp")]
-mod smtp;
+pub mod smtp;
 #[cfg(feature = "tokens")]
 pub mod tokens;
 #[cfg(feature = "view")]

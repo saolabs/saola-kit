@@ -164,3 +164,45 @@ async fn refuses_to_send_when_starttls_is_unavailable() -> laravel::Result<()> {
     assert!(!format!("{error:?}").contains("fixture-password"));
     Ok(())
 }
+
+#[tokio::test]
+async fn runtime_mailer_follows_the_current_mail_mode_and_replaces_the_sender() -> laravel::Result<()> {
+    use saola_kit::smtp::{MailMode, SmtpSettings, SmtpTls, set_mail_mode, use_runtime_mailer};
+
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let port = listener.local_addr()?.port();
+    let relay = thread::spawn(move || receive_mail(listener));
+    let app = common::configure()
+        .with_envs([("MAIL_MAILER", "log")])
+        .with_config(|config, env| use_runtime_mailer(config, env))
+        .with_providers(|providers| {
+            providers.add(SaolaServiceProvider::new());
+        })
+        .create();
+
+    app.scope(async || {
+        // Env + MAIL_MAILER=log: nothing is sent, and sending still succeeds.
+        set_mail_mode(MailMode::Env);
+        mail::to("reader@example.test").send(Message::new().subject("log only").text("x")).await?;
+
+        set_mail_mode(MailMode::Smtp(SmtpSettings {
+            host: "127.0.0.1".into(),
+            port: Some(port),
+            tls: SmtpTls::None,
+            username: None,
+            password: None,
+            from: Some(("settings@example.test".into(), "Quản trị VN360".into())),
+        }));
+        mail::to("reader@example.test").send(Message::new().subject("via settings").text("Hello")).await
+    })
+    .await?;
+
+    let (commands, mime) = relay.join().unwrap()?;
+    assert!(commands.contains(&"MAIL FROM:<settings@example.test>".to_owned()));
+    let mime = mime.concat();
+    assert!(mime.contains("settings@example.test"));
+    assert!(!mime.contains("hello@example.com"), "configured sender replaced");
+    assert!(mime.contains("Subject: via settings"));
+    set_mail_mode(MailMode::Env);
+    Ok(())
+}
