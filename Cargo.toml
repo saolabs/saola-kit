@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
+repository = "https://github.com/saolabs/saola-kit"
+readme = "README.md"
+keywords = ["saola","laravel","spa","ssr","web"]
+categories = ["web-programming","web-programming::http-server"]
 description = "Saola core toolkit for Laravel for Rust (contexts, envelope protocol, i18n, masks, modules, Sanctum-compatible tokens)"
 
 [lib]
