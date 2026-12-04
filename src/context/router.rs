@@ -182,6 +182,20 @@ impl<'a> ContextRoutes<'a> {
         self.router
     }
 
+    /// Records a route that was mounted on the raw router (e.g. by `saola_admin::resource::mount_routes`)
+    /// so `href()` and the client route index know it: `{context}.{module}.{name}` -> `uri` under the current prefix.
+    pub fn declare(&mut self, name: &str, uri: &str) {
+        let clean = name.trim_matches('.');
+        let full_name = if self.name_prefix.is_empty() { clean.to_owned() } else { format!("{}.{clean}", self.name_prefix) };
+        let mut guard = self.registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if guard.routes().iter().any(|entry| entry.full_name == full_name) { return; }
+        let mut entry = RouteEntry::new(full_name, join_uri(&self.uri_prefix, uri)).with_context(&self.spec.slug);
+        if !self.spec.hosts.is_empty() {
+            entry = entry.with_hosts(self.spec.hosts.iter().map(String::as_str));
+        }
+        guard.add_route(entry);
+    }
+
     /// Scopes routes under a module slug (appended to route names) and URL `prefix`.
     pub fn module(
         &mut self,

@@ -63,7 +63,9 @@ impl LanguageStore for MemoryLanguageStore {
     }
 }
 
-/// Directory-backed JSON translation store (`<dir>/<locale>.json`).
+/// Directory-backed JSON translation store: `<dir>/<locale>.json` and/or one file per group,
+/// `<dir>/<locale>/<group>.json`, whose file stem becomes the top-level key (`admin.json` -> `{"admin": ..}`).
+/// Group files win over keys of the same name in `<locale>.json`.
 #[derive(Debug, Clone)]
 pub struct FileLanguageStore {
     dir: PathBuf,
@@ -88,25 +90,47 @@ impl FileLanguageStore {
         if !is_safe_locale(locale) {
             return LanguageSnapshot::default();
         }
-        let path = self.dir.join(format!("{locale}.json"));
-        let Ok(contents) = std::fs::read_to_string(&path) else {
-            return LanguageSnapshot::default();
-        };
-        let messages = match LanguageJson::decode_default(&contents) {
-            Ok(tree) => tree,
-            Err(error) => {
-                tracing::error!(locale, path = %path.display(), error = %error, "Failed to parse language JSON");
-                return LanguageSnapshot::default();
-            }
-        };
-        let revision = std::fs::metadata(&path)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(1);
+        let mut files = vec![self.dir.join(format!("{locale}.json"))];
+        let mut groups: Vec<PathBuf> = std::fs::read_dir(self.dir.join(locale))
+            .map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect())
+            .unwrap_or_default();
+        groups.sort();
+        files.extend(groups.iter().cloned());
 
-        LanguageSnapshot { revision, messages }
+        let mut tree = serde_json::Map::new();
+        let mut revision = 0_i64;
+        let mut found = false;
+        for path in &files {
+            let Ok(contents) = std::fs::read_to_string(path) else { continue };
+            let value: serde_json::Value = match serde_json::from_str(&contents) {
+                Ok(v) => v,
+                Err(error) => {
+                    tracing::error!(locale, path = %path.display(), error = %error, "Failed to parse language JSON");
+                    return LanguageSnapshot::default();
+                }
+            };
+            let is_group = path.parent().is_some_and(|p| p != self.dir);
+            match (is_group, value) {
+                (true, v) => { tree.insert(path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), v); }
+                (false, serde_json::Value::Object(map)) => tree.extend(map),
+                (false, _) => return LanguageSnapshot::default(),
+            }
+            found = true;
+            revision = revision.max(
+                std::fs::metadata(path).and_then(|m| m.modified()).ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(1),
+            );
+        }
+        if !found {
+            return LanguageSnapshot::default();
+        }
+        match LanguageJson::decode_default(&serde_json::Value::Object(tree).to_string()) {
+            Ok(messages) => LanguageSnapshot { revision, messages },
+            Err(error) => {
+                tracing::error!(locale, error = %error, "Failed to parse language tree");
+                LanguageSnapshot::default()
+            }
+        }
     }
 }
 

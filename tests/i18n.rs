@@ -255,3 +255,51 @@ fn context_la_scope_ngam_dinh_khong_can_khai_bao() {
     assert_eq!(LanguageTree::get(&cfg.catalogs["vi"].messages, "admin.secret"), None);
     assert!(catalogs.client_config("admin", Some("vi"), None, None).is_err(), "không phải context đã khai");
 }
+
+#[test]
+fn file_store_merges_group_files_and_context_scopes_see_only_their_group() {
+    use saola_kit::i18n::FileLanguageStore;
+
+    let dir = std::env::temp_dir().join(format!("saola-lang-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("vi")).unwrap();
+    std::fs::write(dir.join("vi/admin.json"), r#"{"categories":{"title":"Danh mục"}}"#).unwrap();
+    std::fs::write(dir.join("vi/web.json"), r#"{"nav":{"home":"Trang chủ"}}"#).unwrap();
+    std::fs::write(dir.join("vi/auth.json"), r#"{"failed":"Sai tài khoản"}"#).unwrap();
+    std::fs::write(dir.join("vi.json"), r#"{"legacy":{"k":"v"}}"#).unwrap();
+
+    let resolver = TextResolver::new(Arc::new(FileLanguageStore::new(&dir)), "vi", "en");
+    let catalogs = ClientCatalogs::new(resolver, BTreeMap::new()).with_contexts(["admin", "web", "api"]);
+
+    let admin = catalogs.snapshot("admin", "vi").unwrap().messages;
+    assert_eq!(LanguageTree::get(&admin, "admin.categories.title"), Some("Danh mục"));
+    assert_eq!(LanguageTree::get(&admin, "web.nav.home"), None);
+    assert_eq!(LanguageTree::get(&admin, "auth.failed"), None); // server-only group never reaches a client
+    let web = catalogs.snapshot("web", "vi").unwrap().messages;
+    assert_eq!(LanguageTree::get(&web, "web.nav.home"), Some("Trang chủ"));
+    assert_eq!(LanguageTree::get(&web, "admin.categories.title"), None);
+    assert!(catalogs.snapshot("mobile", "vi").is_err()); // undeclared context is not a scope
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(feature = "context")]
+#[tokio::test]
+async fn provider_makes_every_declared_context_a_language_scope() {
+    use saola_kit::SaolaServiceProvider;
+    use saola_kit::context::{ContextSpec, ContextTarget};
+
+    let provider = SaolaServiceProvider::new()
+        .with_context(ContextSpec::new("admin").with_prefix("/admin").with_target(ContextTarget::WebHydrate))
+        .with_context(ContextSpec::new("api").with_prefix("/api").with_target(ContextTarget::Api));
+    let app = laravel::Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_providers(move |providers| { providers.add(provider); })
+        .create();
+    app.scope(async || {
+        let catalogs = laravel::resolve::<ClientCatalogs>().await.unwrap();
+        assert!(catalogs.definition("admin").is_ok());
+        assert!(catalogs.definition("api").is_ok());
+        assert!(catalogs.definition("web").is_err()); // not declared here
+        Ok::<_, laravel::Error>(())
+    }).await.unwrap();
+}

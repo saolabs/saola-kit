@@ -210,7 +210,12 @@ impl ServiceProvider for SaolaServiceProvider {
                 saola_config.default_locale,
                 saola_config.fallback_locale,
             );
-            let catalogs = ClientCatalogs::new(resolver.clone(), self.language_scopes.clone());
+            // Each context is an implicit scope: its client receives the `<context>.*` subtree of the catalog.
+            #[cfg(feature = "context")]
+            let contexts: Vec<String> = self.context_registry.contexts().iter().map(|c| c.slug.clone()).collect();
+            #[cfg(not(feature = "context"))]
+            let contexts: Vec<String> = Vec::new();
+            let catalogs = ClientCatalogs::new(resolver.clone(), self.language_scopes.clone()).with_contexts(contexts);
             let resolver_arc = Arc::new(resolver.clone());
             app.instance(resolver);
             app.instance(catalogs);
