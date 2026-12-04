@@ -18,7 +18,7 @@ use serde_json::json;
 #[model(table = "users")]
 #[derive(Authenticatable)]
 pub struct TestUser {
-    pub id: i64,
+    pub id: laravel::str::Uuid,
     pub name: String,
     pub email: String,
     #[serde(skip)]
@@ -77,7 +77,7 @@ async fn setup_with_user(app: &Application) -> laravel::Result<TestUser> {
         db::transaction(async |tx| {
             tx.schema()
                 .create("users", |table| {
-                    table.id();
+                    table.uuid("id").primary();
                     table.string("name");
                     table.string("email").unique();
                     table.string("password");

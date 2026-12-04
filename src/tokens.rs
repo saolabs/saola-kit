@@ -5,6 +5,7 @@ use std::sync::Arc;
 use laravel::auth::{Authenticatable, RequestGuard};
 use laravel::db::{self, AnyTransaction, FromRow, col, values};
 use laravel::prelude::Request;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -19,7 +20,7 @@ pub async fn create_personal_access_tokens_table(
     tx.schema()
         .create("personal_access_tokens", |table| {
             table.id();
-            table.morphs("tokenable");
+            table.uuid_morphs("tokenable");
             table.text("name");
             table.string("token").length(64).unique();
             table.text("abilities").nullable();
@@ -34,7 +35,7 @@ pub async fn create_personal_access_tokens_table(
 pub struct PersonalAccessToken {
     pub id: i64,
     pub tokenable_type: String,
-    pub tokenable_id: i64,
+    pub tokenable_id: Uuid,
     pub name: String,
     #[serde(skip_serializing)]
     pub token: String,
@@ -82,7 +83,7 @@ impl PersonalAccessToken {
 pub struct CurrentAccessToken {
     pub id: i64,
     pub tokenable_type: String,
-    pub tokenable_id: i64,
+    pub tokenable_id: Uuid,
     pub name: String,
     pub abilities: Vec<String>,
     pub last_used_at: Option<Timestamp>,
@@ -135,7 +136,7 @@ impl TokenStore {
 
     pub async fn create_token(
         tokenable_type: &str,
-        tokenable_id: i64,
+        tokenable_id: Uuid,
         name: &str,
         abilities: &[&str],
         expires_at: Option<Timestamp>,
@@ -234,7 +235,7 @@ impl TokenStore {
 
     pub async fn revoke_by_name(
         tokenable_type: &str,
-        tokenable_id: i64,
+        tokenable_id: Uuid,
         name: &str,
     ) -> laravel::Result<u64> {
         db::table("personal_access_tokens")
@@ -247,7 +248,7 @@ impl TokenStore {
             .await
     }
 
-    pub async fn revoke_all(tokenable_type: &str, tokenable_id: i64) -> laravel::Result<u64> {
+    pub async fn revoke_all(tokenable_type: &str, tokenable_id: Uuid) -> laravel::Result<u64> {
         db::table("personal_access_tokens")
             .filter(
                 col("tokenable_type").eq(tokenable_type)
@@ -263,7 +264,7 @@ fn constant_time_eq_hex(a: &str, b: &str) -> bool {
 }
 
 type UserLoader<U> =
-    Arc<dyn Fn(i64) -> Pin<Box<dyn Future<Output = laravel::Result<Option<U>>> + Send>> + Send + Sync>;
+    Arc<dyn Fn(Uuid) -> Pin<Box<dyn Future<Output = laravel::Result<Option<U>>> + Send>> + Send + Sync>;
 
 /// Bearer `RequestGuard` compatible with Laravel Sanctum tokens in `personal_access_tokens`.
 pub struct SanctumGuard<U: Authenticatable> {
@@ -291,7 +292,7 @@ impl<U: Authenticatable> std::fmt::Debug for SanctumGuard<U> {
 impl<U: Authenticatable> SanctumGuard<U> {
     pub fn new<F, Fut>(loader: F) -> Self
     where
-        F: Fn(i64) -> Fut + Send + Sync + 'static,
+        F: Fn(Uuid) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = laravel::Result<Option<U>>> + Send + 'static,
     {
         Self {

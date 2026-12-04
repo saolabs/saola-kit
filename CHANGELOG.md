@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.0
+- **Breaking** (tokens): `personal_access_tokens.tokenable_id` is a uuid (`uuid_morphs`); `TokenStore::create_token/revoke_by_name/revoke_all` and `SanctumGuard::new` take `Uuid`. The token's own id stays an integer, so `id|secret` bearer tokens are unchanged. Depends on `saola-permission` 0.2.
+
 ## 0.1.4
 - smtp: runtime mailer `saola` (`use_runtime_mailer`, `set_mail_mode`, `set_mail_mode_provider`, `MailMode`, `SmtpSettings`, `SmtpTls`): SMTP host, port, TLS mode, credentials and sender can come from stored settings and are read on every send; `.env` stays the fallback. `lettre` gains the `builder` feature. `smtp` module is now public.
 

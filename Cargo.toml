@@ -1,6 +1,6 @@
 [package]
 name = "saola-kit"
-version = "0.1.4"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -38,7 +38,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 tracing = "0.1"
-saola-permission = { version = "0.1.1", path = "../saola-permission", optional = true }
+saola-permission = { version = "0.2.0", path = "../saola-permission", optional = true }
 sha2 = { version = "0.11", optional = true }
 hex = { version = "0.4", optional = true }
 subtle = { version = "2", optional = true }
