@@ -77,18 +77,38 @@ fn app(dir: &std::path::Path) -> laravel::Application {
             routing.web(|route| {
                 route.get("/landing", async |request: Request| page(&request, false));
                 route.get("/landing-in", async |request: Request| page(&request, true));
+                route.get("/doc", async |request: Request| {
+                    render("web.doc", json!({ "name": "Lan" }))
+                        .locale("vi")
+                        .title("Mặc định")
+                        .ssr_document("t::docpage")
+                        .ssr_system("__system__", "t::")
+                        .ssr_system("__layout__", "t::")
+                        .into_response_for(&request)
+                });
             });
         })
         .create()
 }
 
+/// Hệ thống (view cha, viết tay): tài liệu HTML đầy đủ, các block meta mặc định, `#app-root` chứa block `page`.
+const SYSTEM_APP: &str = "<!DOCTYPE html><html lang=\"{{ saola_locale }}\"><head><title>{% block section__meta_title %}{{ saola_title }}{% endblock %}</title>{% set css %}{% block section__meta_stylesheet %}{% endblock %}{% endset %}{% if css %}<link rel=\"stylesheet\" href=\"{{ css }}\">{% endif %}</head><body><div id=\"app-root\">{% block page %}{% endblock %}</div><script>window.APP_CONFIGS={{ saola_boot_json | safe }};</script><script type=\"application/json\" data-ref=\"saola-ssr\">{{ saola_ssr_boot_json | safe }}</script></body></html>";
+
 fn setup() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("saola_kit_ssr_{}", std::process::id()));
+    // thư mục riêng cho mỗi test (các test chạy song song và tự xoá thư mục của mình)
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("saola_kit_ssr_{}_{n}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     for f in ["layout", "badge", "landing"] {
         let src = std::fs::read_to_string(format!("{}/tests/ssr/{f}.html", env!("CARGO_MANIFEST_DIR"))).unwrap();
         std::fs::write(dir.join(format!("{f}.html")), src).unwrap();
     }
+    for f in ["doclayout", "docpage"] {
+        let src = std::fs::read_to_string(format!("{}/tests/ssr/{f}.html", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        std::fs::write(dir.join(format!("{f}.html")), src).unwrap();
+    }
+    std::fs::write(dir.join("app.html"), SYSTEM_APP).unwrap();
     std::fs::write(dir.join("shell.html"), SHELL).unwrap();
     dir
 }
@@ -161,4 +181,28 @@ fn dump_for_hydrate_gate(body: &str) {
         "data": { "name": "Lan", "n": 7, "rows": [{"l": "A", "c": 1}, {"l": "B", "c": 2}] },
     });
     std::fs::write(format!("{dir}/landing.json"), meta.to_string()).unwrap();
+}
+
+#[tokio::test]
+async fn ssr_document_la_ca_trang_qua_view_he_thong() {
+    let dir = setup();
+    let app = app(&dir);
+    let res = app.get("/doc").await;
+    res.assert_ok()
+        // @section của trang ghi đè block của view hệ thống (không cần render meta riêng)
+        .assert_see("<title>Doc Lan</title>")
+        .assert_see("<link rel=\"stylesheet\"") // block meta:stylesheet chỉ có ở chuỗi doc
+        .assert_see("<!DOCTYPE html><html lang=\"vi\">")
+        // thân layout nằm trong #app-root, marker hydrate nguyên vẹn
+        .assert_see("<div id=\"app-root\"><!--s:v:")
+        .assert_see("doc-root")
+        .assert_see("<h1")
+        // boot data do view hệ thống in từ biến kit cấp
+        .assert_see("window.APP_CONFIGS=")
+        .assert_see("data-ref=\"saola-ssr\">{\"container\":\"#app-root\",\"view\":\"web.doc\"")
+        // không qua shell
+        .assert_dont_see("saola_ssr_html");
+    // yêu cầu SPA vẫn là phong bì JSON
+    app.get("/doc").header("x-saola-client", "2").await.assert_ok().assert_dont_see("<!DOCTYPE");
+    let _ = std::fs::remove_dir_all(&dir);
 }

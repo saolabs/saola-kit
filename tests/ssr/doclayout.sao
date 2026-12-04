@@ -1,0 +1,7 @@
+<template>
+    @pageStart
+    <div class="doc-root">
+        @useBlock('content')
+    </div>
+    @pageEnd
+</template>

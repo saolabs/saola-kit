@@ -33,6 +33,8 @@ fn default_user(auth: Option<&ClientAuthProjection>) -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// `document`: template là TÀI LIỆU HOÀN CHỈNH (chuỗi `@extends` kết thúc ở view hệ thống `__system__ ~ 'app'`): `extras` (saola_boot_json,
+/// saola_envelope_json…) được đặt làm biến để view hệ thống in, và không render block meta riêng (chính view hệ thống đã nhận chúng).
 pub fn render_page<T: Serialize>(
     template: &str,
     site: Option<&Value>,
@@ -41,14 +43,20 @@ pub fn render_page<T: Serialize>(
     view_key: &str,
     locale: &str,
     auth: Option<&ClientAuthProjection>,
+    extras: &[(&str, String)],
+    document: bool,
 ) -> Result<SsrOutput, String> {
     let mut map = match serde_json::to_value(data).map_err(|e| e.to_string())? {
         Value::Object(m) => m,
         Value::Null => Map::new(),
         _ => return Err("dữ liệu trang phải là một đối tượng JSON".into()),
     };
+    map.insert("__system__".into(), Value::String("_system.".into()));
     for (k, v) in system {
         map.insert(k.clone(), Value::String(v.clone()));
+    }
+    for (k, v) in extras {
+        map.insert((*k).into(), Value::String(v.clone()));
     }
     map.insert(VAR_VIEW_ID.into(), Value::String(root_view_id(view_key)));
     map.insert(VAR_LOCALE.into(), Value::String(locale.to_owned()));
@@ -58,6 +66,9 @@ pub fn render_page<T: Serialize>(
     }
     let page = || view(template.to_owned(), Value::Object(map.clone()));
     let html = page().render().map_err(|e| e.to_string())?;
+    if document {
+        return Ok(SsrOutput { html, meta: Vec::new() });
+    }
     // Block meta tên `section__meta_<khoá>`; template không có block đó thì fragment báo lỗi và ta bỏ qua.
     let mut meta = Vec::new();
     for key in META_KEYS {

@@ -1,0 +1,11 @@
+<script setup>
+    @props({ name: 'x' })
+</script>
+<template>
+@extends(__layout__ + 'doclayout')
+@section('meta:title', 'Doc ' + name)
+@section('meta:stylesheet', '/css/' + name + '.css')
+@block('content')
+<h1>{{ name }}</h1>
+@endblock
+</template>

@@ -172,6 +172,7 @@ struct SsrSpec {
     site: Option<Value>,
     system: Vec<(String, String)>,
     container: String,
+    document: bool,
 }
 
 #[derive(Serialize)]
@@ -216,7 +217,7 @@ impl<T: Serialize> PageResponse<T> {
     /// `saola_ssr_meta.<title|description|…>` taken from the template's `@section('meta:…')` blocks.
     #[cfg(feature = "view")]
     pub fn ssr(mut self, template: impl Into<String>) -> Self {
-        self.ssr = Some(SsrSpec { template: template.into(), site: None, system: Vec::new(), container: "#app-root".to_owned() });
+        self.ssr = Some(SsrSpec { template: template.into(), site: None, system: Vec::new(), container: "#app-root".to_owned(), document: false });
         self
     }
 
@@ -227,6 +228,16 @@ impl<T: Serialize> PageResponse<T> {
         if let Some(spec) = self.ssr.as_mut() {
             spec.system.push((name.into(), value.into()));
         }
+        self
+    }
+
+    /// Like [`ssr`](Self::ssr), but the template renders the **whole HTML document**: its `@extends` chain ends in the system view
+    /// (`__system__ ~ 'app'`, e.g. `resources/views/_system/app.html`), which prints the boot data itself. The template receives
+    /// `saola_locale`, `saola_title`, `saola_context`, `saola_boot_json`, `saola_envelope_json` and `saola_ssr_boot_json`; the shell
+    /// view is not used. If the render fails the page falls back to the shell (client-side render).
+    #[cfg(feature = "view")]
+    pub fn ssr_document(mut self, template: impl Into<String>) -> Self {
+        self.ssr = Some(SsrSpec { template: template.into(), site: None, system: Vec::new(), container: "#app-root".to_owned(), document: true });
         self
     }
 
@@ -335,21 +346,53 @@ impl<T: Serialize> PageResponse<T> {
 
         // Lỗi SSR không được làm hỏng trang: ghi log, shell vẫn có bản CSR để client tự dựng.
         #[cfg(feature = "view")]
+        let ssr_boot_json_wanted = self.ssr.as_ref().map(|spec| {
+            safe_inline_json(&serde_json::json!({
+                "container": spec.container,
+                "view": self.view_key,
+                "viewId": ssr::root_view_id(&self.view_key),
+            }))
+        });
+        #[cfg(feature = "view")]
         let ssr_out = self.ssr.as_ref().and_then(|spec| {
-            ssr::render_page(spec.template.as_str(), spec.site.as_ref(), &spec.system, &self.data, &self.view_key, &self.locale, self.auth.as_ref())
+            let extras: Vec<(&str, String)> = if spec.document {
+                vec![
+                    ("saola_locale", self.locale.clone()),
+                    ("saola_title", self.title.clone().unwrap_or_default()),
+                    ("saola_context", self.context.clone()),
+                    ("saola_boot_json", boot_json.clone()),
+                    ("saola_envelope_json", envelope_json.clone()),
+                    ("saola_ssr_boot_json", ssr_boot_json_wanted.clone().unwrap_or_default()),
+                ]
+            } else {
+                Vec::new()
+            };
+            ssr::render_page(spec.template.as_str(), spec.site.as_ref(), &spec.system, &self.data, &self.view_key, &self.locale, self.auth.as_ref(), &extras, spec.document)
                 .map_err(|e| tracing::error!(error = %e, template = %spec.template, "SSR render failed"))
                 .ok()
         });
 
+        // Chế độ tài liệu: kết quả render LÀ cả trang (view hệ thống nằm trong chuỗi @extends), không qua shell.
         #[cfg(feature = "view")]
-        let ssr_boot_json = match (&self.ssr, &ssr_out) {
-            (Some(spec), Some(_)) => Some(safe_inline_json(&serde_json::json!({
-                "container": spec.container,
-                "view": self.view_key,
-                "viewId": ssr::root_view_id(&self.view_key),
-            }))),
-            _ => None,
-        };
+        if let (Some(spec), Some(out)) = (&self.ssr, &ssr_out) {
+            if spec.document {
+                let mut response = out.html.clone().into_response();
+                response = response.with_status(self.status);
+                if let Some(rev) = self.view_revision.clone() {
+                    response = response.with_header(HEADER_VIEW_REVISION, rev);
+                }
+                if let Some(rev) = self.language_revision.clone() {
+                    response = response.with_header(HEADER_LANGUAGE_REVISION, rev);
+                }
+                for (name, value) in self.headers.clone() {
+                    response = response.with_header(name, value);
+                }
+                return response;
+            }
+        }
+
+        #[cfg(feature = "view")]
+        let ssr_boot_json = if ssr_out.is_some() { ssr_boot_json_wanted } else { None };
         #[cfg(not(feature = "view"))]
         let ssr_boot_json: Option<String> = None;
 

@@ -96,6 +96,13 @@ render("web.landing", props)
     .into_response_for(&request)
 ```
 
+**System view as the parent layout.** The recommended form is `ssr_document(template)`: the template renders the whole HTML
+document. A layout that wraps its body in `@pageStart … @pageEnd` is compiled to `{% extends (__system__ ~ 'app') %}` +
+`{% block page %}`, so the chain page → layout → `_system.app` ends in your system view (`resources/views/_system/app.html`),
+which declares `{% block page %}` plus overridable blocks such as `section__meta_title` (a page's `@section('meta:title', …)`
+overrides it). The system view receives `saola_locale`, `saola_title`, `saola_context`, `saola_boot_json`,
+`saola_envelope_json` and `saola_ssr_boot_json`; `__system__` defaults to `_system.`.
+
 SPA/JSON requests keep getting the envelope; an SSR failure is logged and the shell still boots the client.
 `@section('meta:title' | 'meta:description' | …)` become `saola_ssr_meta_title`, `saola_ssr_meta_description`, …
 Register site helpers with `SaolaServiceProvider::with_ssr_site(Arc<dyn SsrSite>)`. The helper list is a contract with
