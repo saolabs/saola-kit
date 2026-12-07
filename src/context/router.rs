@@ -7,7 +7,7 @@ use laravel::routing::{Handler, Route, Router};
 
 use super::hosts::ContextError;
 use super::perm::{PermScope, RoutePerm};
-use super::{ContextRegistry, ContextSpec, RouteEntry, RouteIndex, set_current_context};
+use super::{ClientPage, ContextRegistry, ContextSpec, RouteEntry, RouteIndex, set_current_context};
 
 /// Lazily builds and caches a [`RouteIndex`] from a shared [`ContextRegistry`]
 /// once deferred route closures have run.
@@ -38,6 +38,11 @@ impl SharedRouteIndex {
             .clone()
     }
 
+    /// Pages declared with [`ContextRoute::page`] (read after boot: routes register lazily).
+    pub fn pages(&self) -> Vec<ClientPage> {
+        self.registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner).pages().to_vec()
+    }
+
     pub fn index(&self) -> Result<Arc<RouteIndex>, ContextError> {
         if let Some(index) = self.built.get() {
             return Ok(Arc::clone(index));
@@ -57,13 +62,21 @@ impl SharedRouteIndex {
 #[derive(Debug, Clone)]
 pub struct SetCurrentContext {
     slug: Arc<str>,
+    json_only: bool,
 }
 
 impl SetCurrentContext {
     pub fn new(slug: impl AsRef<str>) -> Self {
         Self {
             slug: Arc::from(slug.as_ref()),
+            json_only: false,
         }
+    }
+
+    /// See [`ContextSpec::json_only`](super::ContextSpec::json_only).
+    pub fn json_only(mut self, json_only: bool) -> Self {
+        self.json_only = json_only;
+        self
     }
 
     pub fn slug(&self) -> &str {
@@ -78,6 +91,13 @@ impl Middleware for SetCurrentContext {
         next: Next,
     ) -> impl Future<Output = laravel::Result<Response>> + Send {
         let slug = Arc::clone(&self.slug);
+        let request = if self.json_only && !request.wants_json() {
+            let mut http = request.into_http();
+            http.headers_mut().insert(laravel::http::header::ACCEPT, laravel::http::HeaderValue::from_static("application/json"));
+            Request::from_http(http)
+        } else {
+            request
+        };
         async move {
             set_current_context(&slug);
             Ok(next.run(request).await)
@@ -341,6 +361,7 @@ impl<'a> ContextRoutes<'a> {
             hosts,
             registry,
             perm,
+            full_name: None,
         }
     }
 
@@ -410,6 +431,7 @@ impl<'a> ContextRoutes<'a> {
             hosts,
             registry,
             perm,
+            full_name: None,
         }
     }
 }
@@ -423,12 +445,13 @@ pub struct ContextRoute<'a> {
     hosts: Vec<String>,
     registry: Arc<Mutex<ContextRegistry>>,
     perm: RoutePerm,
+    full_name: Option<String>,
 }
 
 impl<'a> ContextRoute<'a> {
     /// Names the route relative to the active context and module (e.g. `index` -> `api.chat.index`),
     /// recording its [`RouteEntry`] into [`ContextRegistry`].
-    pub fn name(self, short_name: &str) -> Self {
+    pub fn name(mut self, short_name: &str) -> Self {
         let clean = short_name.trim_matches('.');
         let full_name = if self.name_prefix.is_empty() {
             clean.to_owned()
@@ -456,6 +479,29 @@ impl<'a> ContextRoute<'a> {
         }
         drop(guard);
 
+        self.full_name = Some(full_name);
+        self
+    }
+
+    /// Makes this named route a client page: SPA navigation to it renders `view` (`web.modules.home.about`) without a reload.
+    /// Call it after [`Self::name`]; an unnamed route has no place in the client route table.
+    pub fn page(self, view: &str) -> Self {
+        let Some(name) = self.full_name.clone() else {
+            panic!("ContextRoute::page(\"{view}\") needs .name(..) first");
+        };
+        let page = ClientPage { name, context: self.context_slug.clone(), uri: self.full_uri.clone(), view: view.to_owned(), middleware: Vec::new() };
+        self.registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner).add_page(page);
+        self
+    }
+
+    /// Client middleware alias (`auth`, `guest`…) of the page declared with [`Self::page`]; mirror the server guard so a guest
+    /// navigating in the SPA is redirected like a full request would be.
+    pub fn client_middleware(self, alias: &str) -> Self {
+        let name = self.full_name.as_deref().unwrap_or_default();
+        match self.registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner).page_mut(name) {
+            Some(page) => page.middleware.push(alias.to_owned()),
+            None => panic!("ContextRoute::client_middleware(\"{alias}\") needs .page(..) first"),
+        }
         self
     }
 

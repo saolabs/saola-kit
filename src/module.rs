@@ -150,7 +150,7 @@ fn mount_spec(
     modules: Vec<Arc<dyn SaolaModule>>,
     registry: Arc<Mutex<ContextRegistry>>,
 ) {
-    let ctx_mw = SetCurrentContext::new(&spec.slug);
+    let ctx_mw = SetCurrentContext::new(&spec.slug).json_only(spec.json_only);
     if spec.hosts.is_empty() {
         mount_target(
             route,

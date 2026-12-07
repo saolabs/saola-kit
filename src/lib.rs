@@ -8,6 +8,8 @@ pub mod i18n;
 pub mod masks;
 #[cfg(feature = "module")]
 pub mod module;
+#[cfg(feature = "page")]
+pub mod page;
 #[cfg(feature = "repository")]
 pub mod repository;
 #[cfg(feature = "smtp")]

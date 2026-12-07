@@ -68,3 +68,58 @@ impl ClientAuthProjection {
         self
     }
 }
+
+/// A sign-in provider offered to the client (`authClient.providers`): a same-origin redirect URL, never a credential.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AuthProviderInfo {
+    pub name: String,
+    pub label: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AuthEndpoints {
+    pub session: String,
+    /// `None` when password sign-in is disabled.
+    pub login: Option<String>,
+    pub logout: String,
+}
+
+/// `authClient` of the Standard Auth API (client `AuthClient`, version 1): where `App.Auth.client` signs in and out,
+/// with the session's current CSRF token. Sent in `APP_CONFIGS.shared.authClient` and in every auth response.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AuthClientConfig {
+    pub version: u8,
+    pub guard: String,
+    #[serde(rename = "csrfToken")]
+    pub csrf_token: Option<String>,
+    #[serde(rename = "usernameField")]
+    pub username_field: String,
+    pub endpoints: AuthEndpoints,
+    pub providers: Vec<AuthProviderInfo>,
+}
+
+impl AuthClientConfig {
+    pub fn new(guard: impl Into<String>, csrf_token: Option<String>, endpoints: AuthEndpoints) -> Self {
+        Self { version: 1, guard: guard.into(), csrf_token, username_field: "email".to_owned(), endpoints, providers: Vec::new() }
+    }
+
+    pub fn username_field(mut self, field: impl Into<String>) -> Self {
+        self.username_field = field.into();
+        self
+    }
+
+    pub fn provider(mut self, name: impl Into<String>, label: impl Into<String>, url: impl Into<String>) -> Self {
+        self.providers.push(AuthProviderInfo { name: name.into(), label: label.into(), url: url.into() });
+        self
+    }
+}
+
+/// Body of a successful session/login/logout answer: the client commits `auth` and the rotated CSRF in `authClient`
+/// together. Extra keys (`data`) are ignored by the client, so an app can keep its own payload alongside.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AuthState {
+    pub auth: ClientAuthProjection,
+    #[serde(rename = "authClient")]
+    pub auth_client: AuthClientConfig,
+}

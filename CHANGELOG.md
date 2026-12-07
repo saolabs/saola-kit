@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+- **Breaking** (context): `ContextSpec` gains the public field `json_only` (struct literals must set it; `ContextSpec::new` defaults it to `false`). `ContextSpec::json_only()` and `SetCurrentContext::json_only(bool)` make a context answer JSON, errors included.
+- New feature `page`: `SaolaPage` (one answer for full load and SPA navigation, `APP_CONFIGS` assembled by the kit), `ContextRoute::page(view)` + `client_middleware(alias)`, `ContextRegistry::pages`, `SharedRouteIndex::pages`, `client_routes`, `system_prefixes`, `ssr_chain`. Included in `full`.
+- envelope: `AuthClientConfig`, `AuthEndpoints`, `AuthProviderInfo`, `AuthState` (client `authClient`, Standard Auth API v1).
+
 ## 0.2.0
 - **Breaking** (tokens): `personal_access_tokens.tokenable_id` is a uuid (`uuid_morphs`); `TokenStore::create_token/revoke_by_name/revoke_all` and `SanctumGuard::new` take `Uuid`. The token's own id stays an integer, so `id|secret` bearer tokens are unchanged. Depends on `saola-permission` 0.2.
 

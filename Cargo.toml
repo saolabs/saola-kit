@@ -1,6 +1,6 @@
 [package]
 name = "saola-kit"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -26,10 +26,11 @@ tokens = ["laravel-rust/database", "dep:sha2", "dep:hex", "dep:subtle", "dep:get
 repository = []
 smtp = ["dep:lettre"]
 view = ["laravel-rust/minijinja", "i18n", "context", "envelope"]
+page = ["view", "module"]
 database-postgres = ["laravel-rust/database-postgres"]
 database-mysql = ["laravel-rust/database-mysql"]
 database-sqlite = ["laravel-rust/database-sqlite"]
-full = ["context", "envelope", "masks", "i18n", "module", "tokens", "repository", "smtp", "view", "permission"]
+full = ["context", "envelope", "masks", "i18n", "module", "tokens", "repository", "smtp", "view", "page", "permission"]
 
 [dependencies]
 laravel-rust = { version = ">=0.1, <0.3", default-features = false }

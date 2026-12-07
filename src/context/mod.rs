@@ -19,8 +19,21 @@ const CONTEXT_KEY: &str = "saola.current_context";
 pub struct ContextRegistry {
     contexts: Vec<ContextSpec>,
     routes: Vec<RouteEntry>,
+    pages: Vec<ClientPage>,
     #[cfg(feature = "permission")]
     permissions: saola_permission::RoutePermissionRegistry,
+}
+
+/// A named route the client router may render itself: navigating to `uri` shows `view` (SPA) instead of reloading.
+/// Declared on the route with [`ContextRoute::page`], so route and page cannot drift apart.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ClientPage {
+    pub name: String,
+    pub context: String,
+    pub uri: String,
+    pub view: String,
+    /// Client middleware aliases (`auth`, `guest`…) run before the client renders the page.
+    pub middleware: Vec<String>,
 }
 
 impl ContextRegistry {
@@ -56,6 +69,23 @@ impl ContextRegistry {
 
     pub fn routes(&self) -> &[RouteEntry] {
         &self.routes
+    }
+
+    pub fn add_page(&mut self, page: ClientPage) -> &mut Self {
+        if let Some(existing) = self.pages.iter_mut().find(|p| p.name == page.name) {
+            *existing = page;
+        } else {
+            self.pages.push(page);
+        }
+        self
+    }
+
+    pub(crate) fn page_mut(&mut self, name: &str) -> Option<&mut ClientPage> {
+        self.pages.iter_mut().find(|p| p.name == name)
+    }
+
+    pub fn pages(&self) -> &[ClientPage] {
+        &self.pages
     }
 
     pub fn build_index(&self, primary_url: &str) -> Result<RouteIndex, ContextError> {

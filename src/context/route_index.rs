@@ -33,6 +33,9 @@ pub struct ContextSpec {
     pub target: ContextTarget,
     pub links_rule: ContextLinksRule,
     pub priority: i32,
+    /// Every route answers JSON (errors included: a guest gets `401`, not a redirect to the login page), as a
+    /// route of Laravel's `api` group does. For an API context mounted in the web group to keep the session.
+    pub json_only: bool,
 }
 
 impl ContextSpec {
@@ -46,6 +49,7 @@ impl ContextSpec {
             target: ContextTarget::default(),
             links_rule: ContextLinksRule::default(),
             priority: 0,
+            json_only: false,
         }
     }
 
@@ -80,6 +84,11 @@ impl ContextSpec {
 
     pub fn with_priority(mut self, priority: i32) -> Self {
         self.priority = priority;
+        self
+    }
+
+    pub fn json_only(mut self) -> Self {
+        self.json_only = true;
         self
     }
 }

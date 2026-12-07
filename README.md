@@ -15,6 +15,7 @@ Core Saola toolkit for **Laravel for Rust** (`laravel-rust`), providing the Saol
 | `repository` | no | `PageParams`, `PageResult`, and `CursorParams` pagination helpers |
 | `smtp` | no | SMTP delivery through Laravel mail, using STARTTLS or implicit TLS |
 | `view` | no | SSR for compiled Saola templates: the full MiniJinja helper contract (`text/trans/__`, `route/href`, `truthy`, `empty`, `index_of`, `count`, `sprintf`, `json_encode`, `auth_user`, optional `site_*` via `SsrSite`) and `PageResponse::ssr` |
+| `page` | no | One handler answer for both a full load and an SPA navigation: `SaolaPage::new(context, view, data).respond(&request)` (SSR document or shell + `APP_CONFIGS`, or the JSON envelope); client route table from `ContextRoute::page(view)` |
 | `permission` | no | Route-level permission groups on the context router: `ctx.module_with`, `ctx.require`, `ctx.enforce_with::<User>()`, `route.permission(..)` (needs `saola-permission`) |
 | `full` | no | Enables all library features above |
 
@@ -96,6 +97,34 @@ Set both credential variables for authenticated servers. Omit both for an
 unauthenticated relay. Use Laravel's usual `mail::to(...).send(...)` and
 `mail::to(...).queue(...)` APIs. The transport sends Laravel's MIME unchanged,
 including attachments, and passes Bcc recipients only in the SMTP envelope.
+
+## Pages (`page` feature)
+
+Declare which named routes the client router may render itself, next to the route, so route and page cannot drift apart:
+
+```rust
+ctx.get("/gioi-thieu", about).name("about").page("web.modules.home.about");
+ctx.get("/tai-khoan", account).name("account").page("web.modules.account.index").client_middleware("auth");
+```
+
+A handler then answers both a full load and an SPA navigation from the same data:
+
+```rust
+SaolaPage::new("web", "web.modules.home.about", data)
+    .title("Giới thiệu")
+    .auth(projection)                 // ClientAuthProjection; guest of `web` when omitted
+    .respond(&request)
+    .await
+```
+
+A full load gets the HTML document: server-rendered when `resources/views/<view>.html` exists (compiled by `rust-saoc`),
+otherwise the `_system.app` shell the client fills. `APP_CONFIGS` is assembled here: the client routes of the context
+(static paths before parameterised ones), host links, view-name prefixes (`system_prefixes`), the language catalog of the
+context and `ssrData` for every view of the `@extends` chain. An SPA request (`wants_saola_json`) gets the JSON envelope.
+
+`ContextSpec::json_only()` makes every route of a context answer JSON, errors included (a guest gets `401`, not a redirect),
+for an API context mounted in the web group to keep the session. `AuthClientConfig` / `AuthState` describe the client's
+`authClient` (Standard Auth API v1).
 
 ## Server-side rendering (`view` feature)
 

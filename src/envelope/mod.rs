@@ -9,7 +9,7 @@ use serde::Serialize;
 #[cfg(feature = "view")]
 use serde_json::Value;
 
-pub use auth::{ClientAuthProjection, ClientAuthUser, ClientGuardState};
+pub use auth::{AuthClientConfig, AuthEndpoints, AuthProviderInfo, AuthState, ClientAuthProjection, ClientAuthUser, ClientGuardState};
 pub use context_state::{AppBootConfig, ViewContextState};
 pub use share::{ClientShare, InvalidShareKeyError};
 
