@@ -1,3 +1,4 @@
+mod agents;
 #[cfg(feature = "context")]
 pub mod context;
 #[cfg(feature = "envelope")]
@@ -158,7 +159,7 @@ impl ServiceProvider for SaolaServiceProvider {
     }
 
     fn register(&self, app: &mut Registrar) {
-        let _ = app;
+        app.commands().discover(env!("CARGO_CRATE_NAME"));
         #[cfg(feature = "smtp")]
         smtp::register(app);
         #[cfg(any(feature = "context", feature = "i18n"))]

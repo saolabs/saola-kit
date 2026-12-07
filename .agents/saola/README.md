@@ -1,0 +1,9 @@
+# Building a Saola application
+
+Use these conventions when creating or extending a Laravel for Rust application with Saola Kit. Start with the project's AGENTS.md, Cargo.toml, Cargo.lock and existing modules. Use the Laravel for Rust guides installed in the project for framework APIs and the source of the resolved saola-kit release for feature-specific contracts. Follow the application's documented product rules.
+
+1. Read [Domains and contexts](architecture.md) before adding a feature or deciding which component owns data.
+2. Read [Pages and clients](presentation.md) when adding routes, views, themes, a desktop client or translations.
+3. Read [Delivering a feature](delivery.md) when changing a workflow, permissions, storage or jobs.
+
+A product brief supplies actors, outcomes and constraints. The conventions below supply the default implementation structure. Record unresolved product decisions when they change who may perform an action, what gets stored or what users will experience.

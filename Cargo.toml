@@ -1,6 +1,6 @@
 [package]
 name = "saola-kit"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -9,6 +9,8 @@ readme = "README.md"
 keywords = ["saola","laravel","spa","ssr","web"]
 categories = ["web-programming","web-programming::http-server"]
 description = "Saola core toolkit for Laravel for Rust (contexts, envelope protocol, i18n, masks, modules, Sanctum-compatible tokens)"
+
+include = ["/src/**", "/tests/**", "/.agents/saola/*.md", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE"]
 
 [lib]
 name = "saola_kit"

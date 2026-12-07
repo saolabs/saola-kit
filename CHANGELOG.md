@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.1
+- Add `saola:agents` to install bundled application design guides and link them from the project’s AGENTS.md.
+
 ## 0.3.0
 - **Breaking** (context): `ContextSpec` gains the public field `json_only` (struct literals must set it; `ContextSpec::new` defaults it to `false`). `ContextSpec::json_only()` and `SetCurrentContext::json_only(bool)` make a context answer JSON, errors included.
 - New feature `page`: `SaolaPage` (one answer for full load and SPA navigation, `APP_CONFIGS` assembled by the kit), `ContextRoute::page(view)` + `client_middleware(alias)`, `ContextRegistry::pages`, `SharedRouteIndex::pages`, `client_routes`, `system_prefixes`, `ssr_chain`. Included in `full`.

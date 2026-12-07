@@ -1,0 +1,7 @@
+# Delivering a domain feature
+
+1. Identify the actor, resource, allowed operations and observable result. Locate the owning module and a similar feature. Reuse project conventions for IDs, tenancy, locale and error responses. Treat domain-specific choices such as retention periods or approval thresholds as product decisions.
+2. Define the states and legal transitions, including who can retry, cancel or undo an operation. Enforce ownership, permissions and invariants on the server. Use a transaction for related writes and a uniqueness constraint for an invariant that must hold across concurrent requests.
+3. Implement the smallest complete path through migration/model, service, resource handler, route and view or DTO. Use resource actions; model a distinct operation such as approval as a subresource when appropriate. Make schema changes compatible with existing data.
+4. Queue expensive or durable work. Make the enqueue point consistent with the committed domain change. Record external identifiers and distinguish a known failure from an unknown outcome before retrying a side effect.
+5. Test the feature through its HTTP entry point with permitted and forbidden actors. Test invalid state transitions and retries where relevant. For a Saola page, cover full load and SPA navigation, route/view agreement and translated output. Run the repository's view compilation, type checks and focused Rust tests. A project architecture test can enforce that presentation handlers never query the database directly.

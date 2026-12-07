@@ -2,6 +2,16 @@
 
 Core Saola toolkit for **Laravel for Rust** (`laravel-rust`), providing the Saola-specific conventions and contracts on top of Laravel's native routing, database, auth, and view primitives.
 
+## Install the project guides
+
+After adding this crate and registering `SaolaServiceProvider` as shown under Setup, run this command from the application directory containing its Cargo.toml:
+
+```sh
+cargo run -- saola:agents
+```
+
+The application copies the architecture, presentation and feature delivery guides bundled with its resolved saola-kit version into `.agents/saola/`. It appends a reading instruction to the project’s `AGENTS.md`, creating the file if needed. Commit both so new contributors and coding agents have the same references. Running the command again leaves identical guides alone. On upgrades, move any differing guide aside, rerun, and compare your copy with the installed version. Keep application-specific decisions in the project’s own documentation.
+
 ## Features
 
 | Feature | Default | Description |
