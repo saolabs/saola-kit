@@ -241,6 +241,59 @@ pub fn ssr_chain(views_dir: &str, view_key: &str, data: &Value) -> Value {
     Value::Object(out)
 }
 
+/// What `sao-dist` needs to package a context without a running server, in the shape of the builder's `export-dist.php`:
+/// per context the client route table, `href()` links, the language scope and the view-name constants. No request, no
+/// controller, no data: only what is declared at boot. `__site` is not known here and is left out.
+pub async fn dist_runtime(contexts: &[String]) -> Value {
+    let mut out = Map::new();
+    for context in contexts {
+        let routing = ContextRouting::of(context).await;
+        let mut system = Map::new();
+        for (name, prefix) in system_prefixes(context) {
+            system.insert(name.to_owned(), Value::String(prefix));
+        }
+        system.insert("__context__".to_owned(), Value::String(context.clone()));
+        out.insert(
+            context.clone(),
+            json!({
+                "routes": routing.routes,
+                "href": { "context": context, "links": routing.links, "contexts": routing.contexts, "primary": routing.primary },
+                "i18n": client_i18n(context, "").await,
+                "view": { "contextViews": context, "revision": "", "systemData": system },
+            }),
+        );
+    }
+    Value::Object(out)
+}
+
+/// Write [`dist_runtime`] to a file for `sao-dist` (`dist.runtime` in `sao.config.json`), so a client-only build reads the
+/// routes from here instead of declaring them a second time.
+///
+/// `contexts` empty means every context that has a client (not `Api`).
+#[laravel::console::command("saola:export-dist")]
+pub async fn export_dist(
+    /// Contexts to export; default: every context with a client.
+    contexts: Vec<String>,
+    /// File to write, relative to the project.
+    #[arg(long, default_value = "storage/saola/dist-runtime.json")]
+    out: String,
+    console: &mut laravel::console::Console,
+) -> laravel::Result<()> {
+    let registry = laravel::resolve::<ContextRegistry>().await?;
+    let known: Vec<String> = registry.contexts().iter().filter(|s| !matches!(s.target, crate::context::ContextTarget::Api)).map(|s| s.slug.clone()).collect();
+    let chosen = if contexts.is_empty() { known.clone() } else { contexts };
+    if let Some(unknown) = chosen.iter().find(|c| !known.contains(c)) {
+        return Err(laravel::Error::msg(format!("context `{unknown}` has no client (known: {})", known.join(", "))));
+    }
+    let json = serde_json::to_string_pretty(&dist_runtime(&chosen).await)?;
+    if let Some(dir) = std::path::Path::new(&out).parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(&out, json)?;
+    console.success(format!("Exported {} to `{out}`.", chosen.join(", ")));
+    Ok(())
+}
+
 struct ContextRouting {
     base: String,
     routes: Vec<Value>,

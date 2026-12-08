@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- (agents) `saola:agents` also installs `urls-and-auth.md`: the mandatory rules for `href()`-only URLs, named routes and cookie vs bearer authentication. Projects that installed the earlier guides must move `.agents/saola` aside and rerun.
+- (tokens) Add `TokenStore::issue_pair`, `rotate`, `revoke_family`, `prune_expired`, `TokenPair` and `Rotation`: short-lived access token + refresh token that is spent on every use, with replay detection (a spent token used again after a 10 s race window revokes that device's tokens). Refresh tokens are stored with `tokenable_type` `"<type>:refresh"` so a `SanctumGuard` never accepts them as bearer credentials.
+- **Breaking** (context): a route outside the `api` context must be named (`.name(..)`); `ContextRegistry::build_index` (so `href()`, `saola:export-dist`, bootstrap) fails with `ContextError::UnnamedRoutes` otherwise. See docs/URL_AND_ROUTE_RULES.md.
+- (page) Add `saola:export-dist` and `page::dist_runtime`: export each context's client routes, `href()` links, language scope and view-name constants as JSON for `sao-dist` (`dist.runtime`), so a client-only build needs neither PHP nor hand-written routes.
+
 ## 0.3.1
 - Add `saola:agents` to install bundled application design guides and link them from the project’s AGENTS.md.
 
