@@ -1,0 +1,52 @@
+# Planning a Saola application
+
+Use this before building or substantially changing an application, and when the user runs `/saola-plan`. Do not write application code or install libraries until the user has approved the design document this guide produces. The document is the contract: the user and every later agent read it, compare against it and change it deliberately.
+
+## 0. Survey (silently)
+
+Read `AGENTS.md`, `Cargo.toml`, `package.json`, `docs/`, `src/modules/`, `resources/saola/` and any `docs/DESIGN_*.md`. If a design document exists, update it (see step 5) instead of starting over. Note what is already installed: `cargo add`/`npm install` state decides which `saola:add` targets are still needed.
+
+## 1. Interview
+
+Ask in rounds of at most four questions, one theme per round, each with a proposed default so the user can answer in a word. Use the structured-question tool when the client has one. Settle every theme, or record it as an open question with an owner. Never invent a product rule (who may approve, how long data is kept, what a plan costs): ask, or list it under Open questions.
+
+1. **Purpose and users.** The problem, the actors and their roles, the outcome that means it worked, expected size (users, records, traffic).
+2. **Surfaces and delivery.** Which contexts exist (`web` public pages, `app` signed-in workspace, `admin` operators, `api` JSON clients). Server-rendered pages, a static SPA from `sao-dist`, a desktop app (Electron, or native/Tauri), mobile. Offline needs. Languages.
+3. **Domain and data.** Entities and their relations, who owns each record, tenancy, lifecycle states and legal transitions, volumes, retention and deletion, files and media.
+4. **Behaviour.** The three to seven main flows end to end, permissions per action, notifications and mail, background jobs, integrations (payment, AI, third-party APIs).
+5. **Authentication.** Who signs in and how. Server-rendered pages use a cookie session with CSRF; static, desktop and mobile builds use a short access token with a rotating refresh token. Social login, roles, device sessions.
+6. **Quality.** Security and privacy duties, performance targets, accessibility, translated URL slugs per language, hosting and deployment.
+
+## 2. Read back
+
+Summarise in about ten lines, list the assumptions you made, and get an explicit yes before writing the document.
+
+## 3. Write the design
+
+Create `docs/DESIGN_<slug>_<YYYY-MM-DD>.md` from [design-template.md](design-template.md). Fill every section; write "not applicable" rather than deleting one. Follow the platform conventions in the other guides:
+
+- Ids are uuid everywhere; order by `created_at`. One migration file per domain (`create_<domain>_tables`).
+- Code is organised by domain: `src/modules/<domain>/` with handlers (parse, authorise, respond) over services (invariants, transactions) over models. Expose explicit DTO projections, never models, to clients.
+- Every route outside `api` has a name that carries its context (`web.todos`, `admin.users.edit`). Views link only through `href('<route name>', params)`. Read [urls-and-auth.md](urls-and-auth.md).
+- Views live in `resources/saola/<context>/themes/<theme>/views/`; shared client code in `resources/saola/_app/`; assets with the code that owns them.
+- Server-side authority: ownership, permissions and invariants are checked on the server for every mutation; the client check is a convenience.
+
+## 4. Decide the libraries
+
+Map the delivery targets to what to install, and write the commands into the document's "Delivery and libraries" section:
+
+| Need | Install |
+|---|---|
+| Pages in a browser, SSR or static SPA | `cargo run -- saola:add web` (saola-kit `page`, `rust-saoc`, `@saolabs/client`, `@saolabs/builder`, Vite) |
+| Desktop app in Electron | `cargo run -- saola:add electron` (includes web) |
+| Native desktop or mobile app (Tauri) | `cargo run -- saola:add native` (includes web; iOS needs Xcode, Android needs JDK, SDK and NDK) |
+| Token API or app login | saola-kit feature `tokens` |
+| Roles and permissions | saola-kit feature `permission` |
+| Outgoing mail | saola-kit feature `smtp` |
+| Database | the matching `database-postgres`, `database-mysql` or `database-sqlite` feature |
+
+`cargo run -- saola:add` with no argument lists the targets; `--dry-run` shows the commands first. Ask before adding a library the design does not need.
+
+## 5. Hand off and keep it true
+
+After the user approves the document, propose milestones in order, install what milestone one needs, then implement it following [delivery.md](delivery.md). The document stays the source of truth: when the user changes a decision or you discover a constraint, edit the document first, add a line to its Decision log (date, decision, reason), then change the code. Before finishing a milestone, compare the result with the document and update either one so they agree.

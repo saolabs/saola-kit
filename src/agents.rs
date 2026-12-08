@@ -1,21 +1,17 @@
 use laravel::console::{Console, command};
 use std::{fs, io, io::Write, path::Path};
 
-const GUIDES: &[(&str, &str)] = &[
-    ("README.md", include_str!("../.agents/saola/README.md")),
-    (
-        "architecture.md",
-        include_str!("../.agents/saola/architecture.md"),
-    ),
-    (
-        "presentation.md",
-        include_str!("../.agents/saola/presentation.md"),
-    ),
-    ("delivery.md", include_str!("../.agents/saola/delivery.md")),
-    (
-        "urls-and-auth.md",
-        include_str!("../.agents/saola/urls-and-auth.md"),
-    ),
+/// (path relative to the project, content). Guides are agent-neutral; the skills are thin entries for Claude Code that point at them.
+const FILES: &[(&str, &str)] = &[
+    (".agents/saola/README.md", include_str!("../.agents/saola/README.md")),
+    (".agents/saola/architecture.md", include_str!("../.agents/saola/architecture.md")),
+    (".agents/saola/presentation.md", include_str!("../.agents/saola/presentation.md")),
+    (".agents/saola/delivery.md", include_str!("../.agents/saola/delivery.md")),
+    (".agents/saola/urls-and-auth.md", include_str!("../.agents/saola/urls-and-auth.md")),
+    (".agents/saola/planning.md", include_str!("../.agents/saola/planning.md")),
+    (".agents/saola/design-template.md", include_str!("../.agents/saola/design-template.md")),
+    (".claude/skills/saola-plan/SKILL.md", include_str!("../.agents/skills/saola-plan/SKILL.md")),
+    (".claude/skills/saola-urls-and-auth/SKILL.md", include_str!("../.agents/skills/saola-urls-and-auth/SKILL.md")),
 ];
 const LINK: &str = "For Saola application design and implementation, read [.agents/saola/README.md](.agents/saola/README.md).";
 
@@ -23,7 +19,7 @@ const LINK: &str = "For Saola application design and implementation, read [.agen
 #[command("saola:agents")]
 async fn install_agents(console: &mut Console) -> laravel::Result<()> {
     install(Path::new(".")).map_err(|e| laravel::Error::msg(e.to_string()))?;
-    console.line("Saola guides ready in .agents/saola/");
+    console.line("Saola guides ready in .agents/saola/ and skills in .claude/skills/ (/saola-plan starts a design)");
     Ok(())
 }
 
@@ -33,10 +29,11 @@ fn install(root: &Path) -> io::Result<()> {
             "Run saola:agents in the application directory containing Cargo.toml",
         ));
     }
-    let dir = root.join(".agents/saola");
-    fs::create_dir_all(&dir)?;
-    for &(name, body) in GUIDES {
-        let path = dir.join(name);
+    for &(name, body) in FILES {
+        let path = root.join(name);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
         match fs::File::create_new(&path) {
             Ok(mut file) => file.write_all(body.as_bytes())?,
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
@@ -68,4 +65,28 @@ fn install(root: &Path) -> io::Result<()> {
         writeln!(file, "{LINK}")?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installs_guides_and_skills_and_is_idempotent() {
+        let root = std::env::temp_dir().join(format!("saola-agents-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("Cargo.toml"), "[package]\nname=\"x\"\n").unwrap();
+        install(&root).unwrap();
+        install(&root).unwrap();
+        for (name, _) in FILES {
+            assert!(root.join(name).is_file(), "{name}");
+        }
+        let agents = fs::read_to_string(root.join("AGENTS.md")).unwrap();
+        assert_eq!(agents.matches(LINK).count(), 1);
+        let skill = fs::read_to_string(root.join(".claude/skills/saola-plan/SKILL.md")).unwrap();
+        assert!(skill.starts_with("---\nname: saola-plan"));
+        fs::write(root.join(".agents/saola/planning.md"), "edited").unwrap();
+        assert!(install(&root).unwrap_err().to_string().contains("differs"));
+        fs::remove_dir_all(root).ok();
+    }
 }

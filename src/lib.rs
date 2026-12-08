@@ -1,3 +1,4 @@
+mod add;
 mod agents;
 #[cfg(feature = "context")]
 pub mod context;
