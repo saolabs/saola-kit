@@ -10,7 +10,7 @@ use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 use saola_kit::envelope::Envelope;
 use saola_kit::tokens::{
-    SanctumGuard, TokenStore, create_personal_access_tokens_table, current_access_token,
+    Rotation, SanctumGuard, TokenStore, create_personal_access_tokens_table, current_access_token,
     require_ability,
 };
 use serde_json::json;
@@ -268,4 +268,60 @@ async fn sanctum_tokens_work_on_real_postgres() -> laravel::Result<()> {
             .refresh_database(),
     );
     verify_sanctum_contract(&app).await
+}
+
+fn bearer(token: &str) -> String {
+    format!("Bearer {token}")
+}
+
+const ACCESS_TTL: i64 = 15 * 60;
+const REFRESH_TTL: i64 = 30 * 86400;
+
+async fn rotate(app: &Application, token: &str) -> laravel::Result<Rotation> {
+    app.scope(async || TokenStore::rotate("TestUser", token, &["chat"], ACCESS_TTL, REFRESH_TTL).await).await
+}
+
+#[tokio::test]
+async fn refresh_tokens_rotate_expire_and_detect_replay() -> laravel::Result<()> {
+    let app = app();
+    let user = setup_with_user(&app).await?;
+    let pair = app
+        .scope(async || TokenStore::issue_pair("TestUser", user.id, "Laptop", &["chat"], ACCESS_TTL, REFRESH_TTL).await)
+        .await?;
+
+    app.get("/api/chat/me").header("authorization", &bearer(&pair.access_token)).await.assert_ok();
+    // A refresh token is not a credential: it never authenticates a request.
+    app.get("/api/chat/me").header("authorization", &bearer(&pair.refresh_token)).await.assert_unauthorized();
+
+    // The access token dies on schedule; the refresh token still works and yields a new pair.
+    app.travel(16.minutes());
+    app.get("/api/chat/me").header("authorization", &bearer(&pair.access_token)).await.assert_unauthorized();
+    let next = match rotate(&app, &pair.refresh_token).await? {
+        Rotation::Rotated { pair, tokenable_id } => {
+            assert_eq!(tokenable_id, user.id);
+            pair
+        }
+        other => panic!("expected a rotation, got {other:?}"),
+    };
+    app.get("/api/chat/me").header("authorization", &bearer(&next.access_token)).await.assert_ok();
+
+    // The same refresh token a moment later is a race between two requests, not theft: nothing is revoked.
+    let again = rotate(&app, &pair.refresh_token).await?;
+    assert!(matches!(again, Rotation::Concurrent), "{again:?}");
+    app.get("/api/chat/me").header("authorization", &bearer(&next.access_token)).await.assert_ok();
+
+    // Replayed well after it was spent: someone kept a copy, so the whole device login is revoked.
+    app.travel(1.minute());
+    let stolen = rotate(&app, &pair.refresh_token).await?;
+    assert!(matches!(stolen, Rotation::Reuse), "{stolen:?}");
+    app.get("/api/chat/me").header("authorization", &bearer(&next.access_token)).await.assert_unauthorized();
+    let after = rotate(&app, &next.refresh_token).await?;
+    assert!(matches!(after, Rotation::Invalid), "{after:?}");
+
+    // Garbage, and an access token offered as a refresh token, are plain invalid.
+    for junk in ["", "nope", "1|", "x|y", pair.access_token.as_str()] {
+        let r = rotate(&app, junk).await?;
+        assert!(matches!(r, Rotation::Invalid), "{junk}: {r:?}");
+    }
+    Ok(())
 }

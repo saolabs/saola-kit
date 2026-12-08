@@ -104,6 +104,38 @@ pub struct NewAccessToken {
     pub access_token: PersonalAccessToken,
 }
 
+
+/// An access token with its refresh token: the pair a short-lived bearer session is made of.
+#[derive(Debug, Clone, Serialize)]
+pub struct TokenPair {
+    /// Sent as `Authorization: Bearer`; lives minutes.
+    pub access_token: String,
+    /// Seconds until `access_token` expires.
+    pub expires_in: i64,
+    /// Exchanged once for the next pair (see [`TokenStore::rotate`]); lives days, never authenticates a request.
+    pub refresh_token: String,
+}
+
+/// Outcome of [`TokenStore::rotate`].
+#[derive(Debug, Clone)]
+pub enum Rotation {
+    /// The refresh token was valid and is now spent; use the new pair for `tokenable_id`.
+    Rotated { pair: TokenPair, tokenable_id: Uuid },
+    /// Unknown, malformed, expired or wrong-type token.
+    Invalid,
+    /// A spent token was presented again long after it was used: someone holds a copy. The whole family is revoked.
+    Reuse,
+    /// A spent token was presented moments after use (two tabs racing); nothing is revoked, retry with the newest token.
+    Concurrent,
+}
+
+/// A refresh token that is spent stays recognisable this long so a replay can be told from garbage.
+const SPENT_WINDOW_SECS: i64 = 24 * 3600;
+/// A replay inside this window is treated as a race between two requests of one client, not as theft.
+const RACE_GRACE_SECS: i64 = 10;
+const REFRESH_ABILITY: &str = r#"["refresh"]"#;
+const SPENT_ABILITY: &str = r#"["spent"]"#;
+
 /// Sanctum-compatible personal access token store backed by `personal_access_tokens`.
 pub struct TokenStore;
 
@@ -248,6 +280,120 @@ impl TokenStore {
             .await
     }
 
+    /// Issue an access token (`access_ttl_secs`) and its refresh token (`refresh_ttl_secs`) for one device.
+    ///
+    /// Both rows share one `name` (`<device>#<family>`), the family. The refresh row has `tokenable_type` `"<type>:refresh"`, so a
+    /// [`SanctumGuard`] restricted to `<type>` never accepts it as a bearer credential.
+    pub async fn issue_pair(
+        tokenable_type: &str,
+        tokenable_id: Uuid,
+        device: &str,
+        abilities: &[&str],
+        access_ttl_secs: i64,
+        refresh_ttl_secs: i64,
+    ) -> laravel::Result<TokenPair> {
+        let family = format!("{device}#{}", Self::generate_secret());
+        Self::issue_family(tokenable_type, tokenable_id, &family, abilities, access_ttl_secs, refresh_ttl_secs).await
+    }
+
+    async fn issue_family(
+        tokenable_type: &str,
+        tokenable_id: Uuid,
+        family: &str,
+        abilities: &[&str],
+        access_ttl_secs: i64,
+        refresh_ttl_secs: i64,
+    ) -> laravel::Result<TokenPair> {
+        let access = Self::create_token(
+            tokenable_type,
+            tokenable_id,
+            family,
+            abilities,
+            Some(in_seconds(access_ttl_secs)),
+        )
+        .await?;
+        let refresh = Self::create_token(
+            &format!("{tokenable_type}:refresh"),
+            tokenable_id,
+            family,
+            &["refresh"],
+            Some(in_seconds(refresh_ttl_secs)),
+        )
+        .await?;
+        Ok(TokenPair {
+            access_token: access.plain_text_token,
+            expires_in: access_ttl_secs,
+            refresh_token: refresh.plain_text_token,
+        })
+    }
+
+    /// Exchange a refresh token for a new pair and spend the old one. A spent token presented again after the race grace
+    /// revokes its whole family (access and refresh rows of that device).
+    pub async fn rotate(
+        tokenable_type: &str,
+        refresh_plain: &str,
+        abilities: &[&str],
+        access_ttl_secs: i64,
+        refresh_ttl_secs: i64,
+    ) -> laravel::Result<Rotation> {
+        let refresh_type = format!("{tokenable_type}:refresh");
+        let Some((id_str, secret)) = refresh_plain.split_once('|') else { return Ok(Rotation::Invalid) };
+        let Ok(id) = id_str.parse::<i64>() else { return Ok(Rotation::Invalid) };
+        if secret.is_empty() {
+            return Ok(Rotation::Invalid);
+        }
+        let Some(row) = db::table("personal_access_tokens").find::<PersonalAccessToken>(id).await? else {
+            return Ok(Rotation::Invalid);
+        };
+        if row.tokenable_type != refresh_type || !constant_time_eq_hex(&row.token, &Self::hash_token(secret)) {
+            return Ok(Rotation::Invalid);
+        }
+        let now = laravel::now();
+        if row.abilities.as_deref() == Some(SPENT_ABILITY) {
+            if row.is_expired() {
+                return Ok(Rotation::Invalid);
+            }
+            let used = row.last_used_at.map_or(0, |t| t.as_second());
+            if now.timestamp().as_second() - used <= RACE_GRACE_SECS {
+                return Ok(Rotation::Concurrent);
+            }
+            Self::revoke_family(tokenable_type, row.tokenable_id, &row.name).await?;
+            return Ok(Rotation::Reuse);
+        }
+        if row.is_expired() {
+            Self::revoke_by_id(row.id).await?;
+            return Ok(Rotation::Invalid);
+        }
+        // Spend it atomically: only one of two racing requests changes a row that is still `refresh`.
+        let spent = db::table("personal_access_tokens")
+            .filter(col("id").eq(row.id) & col("abilities").eq(REFRESH_ABILITY))
+            .update(values! {
+                abilities: SPENT_ABILITY,
+                last_used_at: &now,
+                expires_at: in_seconds(SPENT_WINDOW_SECS),
+            })
+            .await?;
+        if spent == 0 {
+            return Ok(Rotation::Concurrent);
+        }
+        let pair = Self::issue_family(tokenable_type, row.tokenable_id, &row.name, abilities, access_ttl_secs, refresh_ttl_secs).await?;
+        Self::prune_expired().await?;
+        Ok(Rotation::Rotated { pair, tokenable_id: row.tokenable_id })
+    }
+
+    /// Delete every token of one device login (its access and refresh rows) by family name.
+    pub async fn revoke_family(tokenable_type: &str, tokenable_id: Uuid, family: &str) -> laravel::Result<u64> {
+        let a = Self::revoke_by_name(tokenable_type, tokenable_id, family).await?;
+        let b = Self::revoke_by_name(&format!("{tokenable_type}:refresh"), tokenable_id, family).await?;
+        Ok(a + b)
+    }
+
+    /// Drop rows past their expiry (expired access tokens, spent refresh tokens beyond their detection window).
+    pub async fn prune_expired() -> laravel::Result<u64> {
+        let now = laravel::now();
+        db::table("personal_access_tokens").filter(col("expires_at").lt(&now)).delete().await
+    }
+
     pub async fn revoke_all(tokenable_type: &str, tokenable_id: Uuid) -> laravel::Result<u64> {
         db::table("personal_access_tokens")
             .filter(
@@ -257,6 +403,11 @@ impl TokenStore {
             .delete()
             .await
     }
+}
+
+/// The instant `secs` from now.
+fn in_seconds(secs: i64) -> Timestamp {
+    Timestamp::from_second(laravel::now().timestamp().as_second() + secs).expect("token expiry within the supported range")
 }
 
 fn constant_time_eq_hex(a: &str, b: &str) -> bool {
