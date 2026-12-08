@@ -7,7 +7,6 @@ use laravel::console::{Console, command};
 use std::path::Path;
 use std::process::Command;
 
-const GIT_NATIVE: &str = "https://github.com/saolabs/saola-native";
 
 /// What a target is for, shown by `saola:add` with no argument.
 const TARGETS: &[(&str, &str)] = &[
@@ -107,7 +106,7 @@ pub fn plan(targets: &[&str]) -> Vec<Step> {
                         .skip_if_in("package.json", "\"@tauri-apps/cli\""),
                 );
                 steps.push(
-                    Step::new("build/app", "cargo", &["add", "saola-native", "--git", GIT_NATIVE], "Tauri plugin: OS keychain / Android Keystore for tokens")
+                    Step::new("build/app", "cargo", &["add", "saola-native"], "Tauri plugin: OS keychain / Android Keystore for tokens")
                         .skip_if_in("Cargo.toml", "saola-native"),
                 );
             }
@@ -122,7 +121,7 @@ pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
     let mut notes = Vec::new();
     if targets.contains(&"native") {
         notes.push("native: desktop needs only Rust + the system webview; iOS needs Xcode; Android needs JDK 17, the Android SDK and NDK");
-        notes.push("native: build/app is the Tauri project (`npx tauri init`); saola-native is added there once it exists");
+        notes.push("native: build/app is the Tauri project (`npx tauri init`); saola-native is added there");
     }
     if targets.contains(&"electron") {
         notes.push("electron: serve the sao-dist output from app://saola and allow that origin in the API's CORS (see @saolabs/builder docs/STANDALONE_DIST.md)");
