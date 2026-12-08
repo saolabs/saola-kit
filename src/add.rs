@@ -96,7 +96,7 @@ pub fn plan(targets: &[&str]) -> Vec<Step> {
                 Step::new(
                     ".",
                     "npm",
-                    &["install", "-D", "electron", "electron-builder", "@saolabs/electron@github:saolabs/saola-electron"],
+                    &["install", "-D", "electron", "electron-builder", "@saolabs/electron"],
                     "Electron shell: app:// origin, safeStorage token vault, packaging",
                 )
                 .skip_if_in("package.json", "\"@saolabs/electron\""),
@@ -224,7 +224,7 @@ mod tests {
     fn electron_installs_the_scoped_package_and_skips_it_when_present() {
         let steps = plan(&["electron"]);
         let step = steps.iter().find(|s| s.args.iter().any(|a| a.starts_with("@saolabs/electron"))).unwrap();
-        assert!(step.command_line().contains("@saolabs/electron@github:saolabs/saola-electron"));
+        assert!(step.command_line().contains("@saolabs/electron"));
         let dir = std::env::temp_dir().join(format!("saola-add-el-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("package.json"), r#"{"devDependencies":{"@saolabs/electron":"1"}}"#).unwrap();
