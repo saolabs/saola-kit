@@ -5,5 +5,6 @@ Use these conventions when creating or extending a Laravel for Rust application 
 1. Read [Domains and contexts](architecture.md) before adding a feature or deciding which component owns data.
 2. Read [Pages and clients](presentation.md) when adding routes, views, themes, a desktop client or translations.
 3. Read [Delivering a feature](delivery.md) when changing a workflow, permissions, storage or jobs.
+4. Read [URLs, route names and authentication](urls-and-auth.md) before writing any link, form, navigation, API call, route or login flow. These rules are mandatory.
 
 A product brief supplies actors, outcomes and constraints. The conventions below supply the default implementation structure. Record unresolved product decisions when they change who may perform an action, what gets stored or what users will experience.

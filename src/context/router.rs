@@ -353,6 +353,7 @@ impl<'a> ContextRoutes<'a> {
             methods.iter().map(|m| m.as_str().to_owned()).collect(),
             route,
         );
+        let route_id = registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner).begin_route(&context_slug, &full_uri);
         ContextRoute {
             route,
             full_uri,
@@ -362,6 +363,7 @@ impl<'a> ContextRoutes<'a> {
             registry,
             perm,
             full_name: None,
+            route_id,
         }
     }
 
@@ -423,6 +425,7 @@ impl<'a> ContextRoutes<'a> {
         let registry = Arc::clone(&self.registry);
         let route = self.router.any(uri, handler);
         let perm = RoutePerm::new(&self.perm, &context_slug, vec!["ANY".to_owned()], route);
+        let route_id = registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner).begin_route(&context_slug, &full_uri);
         ContextRoute {
             route,
             full_uri,
@@ -432,6 +435,7 @@ impl<'a> ContextRoutes<'a> {
             registry,
             perm,
             full_name: None,
+            route_id,
         }
     }
 }
@@ -446,6 +450,7 @@ pub struct ContextRoute<'a> {
     registry: Arc<Mutex<ContextRegistry>>,
     perm: RoutePerm,
     full_name: Option<String>,
+    route_id: u64,
 }
 
 impl<'a> ContextRoute<'a> {
@@ -477,6 +482,7 @@ impl<'a> ContextRoute<'a> {
             guard.add_route(entry);
             self.perm.record(&mut guard, &full_name);
         }
+        guard.mark_named(self.route_id);
         drop(guard);
 
         self.full_name = Some(full_name);

@@ -14,6 +14,8 @@ pub enum ContextError {
     MissingContext { name: String },
     #[error("href(«{name}») is ambiguous: {}. Use the full name.", .matches.join(", "))]
     AmbiguousRoute { name: String, matches: Vec<String> },
+    #[error("Routes outside the api context must be named with .name(..) (views link to them through href()): {}.", .routes.join(", "))]
+    UnnamedRoutes { routes: Vec<String> },
     #[error("href(«{name}»): route not defined.")]
     RouteNotFound { name: String },
     #[error("href(«{name}»): Missing required parameter «{param}».")]

@@ -12,6 +12,10 @@ const GUIDES: &[(&str, &str)] = &[
         include_str!("../.agents/saola/presentation.md"),
     ),
     ("delivery.md", include_str!("../.agents/saola/delivery.md")),
+    (
+        "urls-and-auth.md",
+        include_str!("../.agents/saola/urls-and-auth.md"),
+    ),
 ];
 const LINK: &str = "For Saola application design and implementation, read [.agents/saola/README.md](.agents/saola/README.md).";
 
