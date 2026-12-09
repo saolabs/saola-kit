@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 - (agents) `saola-plan` now settles the application's name first, and a new skill `saola-name` with the guide `naming.md` proposes name candidates, checks them against crates.io, npm, DNS and GitHub, and records the slug, app identifier, domain and repository in a new section 0 of the design template. `saola:agents` installs both; a project that installed earlier guides must move `.agents/saola` aside and rerun.
 
 ## 0.4.0
