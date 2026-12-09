@@ -10,7 +10,7 @@ Read `AGENTS.md`, `Cargo.toml`, `package.json`, `docs/`, `src/modules/`, `resour
 
 Ask in rounds of at most four questions, one theme per round, each with a proposed default so the user can answer in a word. Use the structured-question tool when the client has one. Settle every theme, or record it as an open question with an owner. Never invent a product rule (who may approve, how long data is kept, what a plan costs): ask, or list it under Open questions.
 
-1. **Purpose and users.** The problem, the actors and their roles, the outcome that means it worked, expected size (users, records, traffic).
+1. **Name, purpose and users.** First the name: ask what the application is called. If there is none, or the user is unsure, follow [naming.md](naming.md) (the `saola-name` skill) before going on; the name fixes the design file's slug and the app identifier. Then the problem, the actors and their roles, the outcome that means it worked, expected size (users, records, traffic).
 2. **Surfaces and delivery.** Which contexts exist (`web` public pages, `app` signed-in workspace, `admin` operators, `api` JSON clients). Server-rendered pages, a static SPA from `sao-dist`, a desktop app (Electron, or native/Tauri), mobile. Offline needs. Languages.
 3. **Domain and data.** Entities and their relations, who owns each record, tenancy, lifecycle states and legal transitions, volumes, retention and deletion, files and media.
 4. **Behaviour.** The three to seven main flows end to end, permissions per action, notifications and mail, background jobs, integrations (payment, AI, third-party APIs).
@@ -23,7 +23,7 @@ Summarise in about ten lines, list the assumptions you made, and get an explicit
 
 ## 3. Write the design
 
-Create `docs/DESIGN_<slug>_<YYYY-MM-DD>.md` from [design-template.md](design-template.md). Fill every section; write "not applicable" rather than deleting one. Follow the platform conventions in the other guides:
+Create `docs/DESIGN_<slug>_<YYYY-MM-DD>.md` (the slug is the chosen name) from [design-template.md](design-template.md). Fill every section; write "not applicable" rather than deleting one. Follow the platform conventions in the other guides:
 
 - Ids are uuid everywhere; order by `created_at`. One migration file per domain (`create_<domain>_tables`).
 - Code is organised by domain: `src/modules/<domain>/` with handlers (parse, authorise, respond) over services (invariants, transactions) over models. Expose explicit DTO projections, never models, to clients.

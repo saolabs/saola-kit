@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- (agents) `saola-plan` now settles the application's name first, and a new skill `saola-name` with the guide `naming.md` proposes name candidates, checks them against crates.io, npm, DNS and GitHub, and records the slug, app identifier, domain and repository in a new section 0 of the design template. `saola:agents` installs both; a project that installed earlier guides must move `.agents/saola` aside and rerun.
+
 ## 0.4.0
 - (add) `saola:add <web|electron|native>` installs the libraries for a delivery target (`cargo add saola-kit --features page`, `cargo install saola-compiler`, `@saolabs/client`, `@saolabs/builder`, Vite 7; electron adds Electron, electron-builder and `@saolabs/electron`; native adds the Tauri CLI and `saola-native` in `build/app`). `electron` and `native` include `web`; steps already satisfied are skipped; `--dry-run` prints the plan; with no argument it lists the targets. `@saolabs/electron` comes from npm and `saola-native` from crates.io.
 - (agents) `saola:agents` also installs `planning.md` (interview, design document, library decision) and `design-template.md` under `.agents/saola/`, and the Claude Code skills `saola-plan` and `saola-urls-and-auth` under `.claude/skills/`. A project that installed earlier guides must move `.agents/saola` aside and rerun.

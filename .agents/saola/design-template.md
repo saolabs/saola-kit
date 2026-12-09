@@ -3,6 +3,15 @@
 Status: draft | approved on <date> | revised <date>
 Owner: <who decides open questions>
 
+## 0. Name and identifiers
+| Field | Value |
+|---|---|
+| Display name | |
+| Slug | |
+| App identifier | reverse domain, permanent once released |
+| Domain | |
+| Repository | |
+
 ## 1. Summary
 What it is, for whom, the outcome that means it worked, expected size.
 
