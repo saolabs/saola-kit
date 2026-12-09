@@ -20,7 +20,7 @@ What it is, for whom, the outcome that means it worked, expected size.
 |---|---|---|
 
 ## 3. Delivery and libraries
-Targets (web SSR, static SPA, Electron, native desktop, mobile), the contexts each uses, and the commands to install them (`cargo run -- saola:add …`, saola-kit features, database).
+Targets (web SSR, static SPA, Electron, native desktop, mobile; where each lives per [project-layout.md](project-layout.md)), the contexts each uses, and the commands to install them (`cargo run -- saola:add …`, saola-kit features, database).
 
 ## 4. Architecture
 Contexts and what each serves. One subsection per domain module (`src/modules/<domain>/`): responsibility, the services it owns, what it exposes to others.
@@ -50,7 +50,7 @@ Queues, schedules, mail, payment, AI and third-party calls with failure and retr
 Data classes, who sees what, encryption, retention and deletion, audit log, rate limits.
 
 ## 13. Folder layout
-The tree of `src/modules`, `resources/saola`, `database/migrations`, `docs`, and shells (`build/app`, Electron).
+The tree of `src/modules`, `resources/saola`, `database/migrations`, `docs`, and platform projects (`platforms/tauri`, `platforms/electron`).
 
 ## 14. Milestones
 Ordered, each shippable: scope, libraries needed, how to verify.

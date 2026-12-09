@@ -9,6 +9,7 @@ const FILES: &[(&str, &str)] = &[
     (".agents/saola/delivery.md", include_str!("../.agents/saola/delivery.md")),
     (".agents/saola/urls-and-auth.md", include_str!("../.agents/saola/urls-and-auth.md")),
     (".agents/saola/planning.md", include_str!("../.agents/saola/planning.md")),
+    (".agents/saola/project-layout.md", include_str!("../.agents/saola/project-layout.md")),
     (".agents/saola/naming.md", include_str!("../.agents/saola/naming.md")),
     (".agents/saola/design-template.md", include_str!("../.agents/saola/design-template.md")),
     (".claude/skills/saola-plan/SKILL.md", include_str!("../.agents/skills/saola-plan/SKILL.md")),

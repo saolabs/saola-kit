@@ -6,7 +6,8 @@ Use these conventions when creating or extending a Laravel for Rust application 
 2. Read [Pages and clients](presentation.md) when adding routes, views, themes, a desktop client or translations.
 3. Read [Delivering a feature](delivery.md) when changing a workflow, permissions, storage or jobs.
 4. Read [URLs, route names and authentication](urls-and-auth.md) before writing any link, form, navigation, API call, route or login flow. These rules are mandatory.
-5. Read [Planning an application](planning.md) before building or redesigning one: it interviews the user, records the design in `docs/DESIGN_*.md` from [design-template.md](design-template.md) and decides which libraries to install (`cargo run -- saola:add web|electron|native`).
+5. Read [Planning an application](planning.md) before building or redesigning one: it interviews the user, records the design in `docs/DESIGN_*.md` from [design-template.md](design-template.md) and decides which libraries to install (`cargo run -- saola:add web|electron|native|ios|android`).
 6. Read [Choosing an application name](naming.md) when the application has no name or the user doubts it: candidates, registry and domain checks, and the app identifier.
+7. Read [Project layout for web, desktop and mobile](project-layout.md) before creating a file or folder, adding a platform, or deciding where UI code belongs: `src/` (server), `resources/saola/` (what you write), `platforms/` (per-platform projects), `build/` (generated, never edited).
 
 A product brief supplies actors, outcomes and constraints. The conventions below supply the default implementation structure. Record unresolved product decisions when they change who may perform an action, what gets stored or what users will experience.

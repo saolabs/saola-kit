@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- (add) Platform projects now live in `platforms/`. `saola:add native` runs `npx tauri init --ci` into `platforms/tauri` (app name from `Cargo.toml`, `frontendDist` = `build/web`), adds `saola-native` there (`--ignore-rust-version`: `tauri init` pins 1.92, the crate needs 1.99) and sets the `tauri` npm script the Xcode phase needs. New targets `ios` and `android` run `tauri ios|android init` (both include `native`). `saola:add electron` writes `platforms/electron/main.mjs` and points `main` in `package.json` at it. It prints reminders that `tauri init` leaves `identifier` as `com.tauri.dev` (permanent once released) and that the keychain commands must be registered in `src/lib.rs`. Projects that kept the Tauri project in `build/app` still work; the command no longer touches `build/app`.
+- (agents) New guide `project-layout.md`: the four zones (`src/`, `resources/saola/`, `platforms/`, `build/`), which platform reads which sources, what works today and what is planned. `saola:agents` installs it; projects that installed earlier guides must move `.agents/saola` aside and rerun.
+
 ## 0.4.2
 - (agents) `urls-and-auth.md` points to the `saola-native` crate instead of a removed sample file. Guides only; no code change. Projects that installed earlier guides must move `.agents/saola` aside and rerun `saola:agents`.
 

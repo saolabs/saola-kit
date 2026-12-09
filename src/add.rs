@@ -1,6 +1,7 @@
 //! `saola:add <target…>`: install the libraries a delivery target needs, so a project starts with `saola-kit` alone.
 //!
-//! Targets: `web` (SSR + static SPA), `electron` and `native` (both build on `web`). The plan is data ([`plan`]): each step is
+//! Targets: `web` (SSR + static SPA); `electron`, `native` (Tauri desktop) and, on top of native, `ios` and `android` (Tauri mobile).
+//! All but `web` build on `web`. Platform projects live in `platforms/<name>/` (see `.agents/saola/project-layout.md`). The plan is data ([`plan`]): each step is
 //! one `cargo` or `npm` command with the reason for it, skipped when the project already has the dependency. `--dry-run`
 //! prints the plan without running anything.
 use laravel::console::{Console, command};
@@ -11,9 +12,18 @@ use std::process::Command;
 /// What a target is for, shown by `saola:add` with no argument.
 const TARGETS: &[(&str, &str)] = &[
     ("web", "Pages in a browser: server-rendered, and a static SPA built with sao-dist"),
-    ("electron", "A desktop app in Electron around the same build (needs only Node); includes web"),
-    ("native", "A desktop or mobile app in Tauri with keychain-backed login (iOS/Android need their SDKs); includes web"),
+    ("electron", "A desktop app in Electron (platforms/electron) around the same build; needs only Node; includes web"),
+    ("native", "A desktop app in Tauri (platforms/tauri) with keychain-backed login; includes web"),
+    ("ios", "The Tauri project for iOS (needs Xcode); includes native"),
+    ("android", "The Tauri project for Android (needs JDK 17, Android SDK and NDK); includes native"),
 ];
+
+/// Tauri project: `tauri init` puts the Rust crate in `src-tauri/`.
+const TAURI_DIR: &str = "platforms/tauri";
+const TAURI_CRATE: &str = "platforms/tauri/src-tauri";
+const ELECTRON_MAIN: &str = "platforms/electron/main.mjs";
+/// The built site both shells load. Set `outDir` to this in `sao.config.json`.
+const DIST_DIR: &str = "build/web";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
@@ -54,8 +64,11 @@ pub fn resolve(requested: &[String]) -> Result<Vec<&'static str>, String> {
             let names: Vec<&str> = TARGETS.iter().map(|(t, _)| *t).collect();
             return Err(format!("unknown target `{name}` (known: {})", names.join(", ")));
         };
-        if matches!(*known, "electron" | "native") && !wanted.contains(&"web") {
+        if *known != "web" && !wanted.contains(&"web") {
             wanted.push("web");
+        }
+        if matches!(*known, "ios" | "android") && !wanted.contains(&"native") {
+            wanted.push("native");
         }
         if !wanted.contains(known) {
             wanted.push(known);
@@ -65,7 +78,7 @@ pub fn resolve(requested: &[String]) -> Result<Vec<&'static str>, String> {
 }
 
 /// The steps for the resolved targets, in order, `web` first.
-pub fn plan(targets: &[&str]) -> Vec<Step> {
+pub fn plan(targets: &[&str], app: &str) -> Vec<Step> {
     let mut steps = Vec::new();
     for target in targets {
         match *target {
@@ -91,25 +104,52 @@ pub fn plan(targets: &[&str]) -> Vec<Step> {
                         .skip_if_in("package.json", "\"@saolabs/builder\""),
                 );
             }
-            "electron" => steps.push(
-                Step::new(
-                    ".",
-                    "npm",
-                    &["install", "-D", "electron", "electron-builder", "@saolabs/electron"],
-                    "Electron shell: app:// origin, safeStorage token vault, packaging",
-                )
-                .skip_if_in("package.json", "\"@saolabs/electron\""),
-            ),
+            "electron" => {
+                steps.push(
+                    Step::new(
+                        ".",
+                        "npm",
+                        &["install", "-D", "electron", "electron-builder", "@saolabs/electron"],
+                        "Electron shell: app:// origin, safeStorage token vault, packaging",
+                    )
+                    .skip_if_in("package.json", "\"@saolabs/electron\""),
+                );
+                steps.push(
+                    Step::new(".", "npm", &["pkg", "set", &format!("main={ELECTRON_MAIN}")], "Electron starts from platforms/electron")
+                        .skip_if_in("package.json", ELECTRON_MAIN),
+                );
+            }
             "native" => {
                 steps.push(
                     Step::new(".", "npm", &["install", "-D", "@tauri-apps/cli"], "Tauri CLI to build desktop and mobile apps")
                         .skip_if_in("package.json", "\"@tauri-apps/cli\""),
                 );
                 steps.push(
-                    Step::new("build/app", "cargo", &["add", "saola-native"], "Tauri plugin: OS keychain / Android Keystore for tokens")
+                    Step::new(".", "npm", &["pkg", "set", "scripts.tauri=tauri"], "the Xcode build phase runs `npm run tauri`")
+                        .skip_if_in("package.json", "\"tauri\": \"tauri\""),
+                );
+                steps.push(
+                    Step::new(
+                        TAURI_DIR,
+                        "npx",
+                        &["tauri", "init", "--ci", "-d", ".", "-A", app, "-W", app, "-D", &format!("../../../{DIST_DIR}"), "--before-dev-command", "", "--before-build-command", ""],
+                        "the Tauri project (src-tauri/) that wraps the built site",
+                    )
+                    .skip_if_in("src-tauri/tauri.conf.json", ""),
+                );
+                steps.push(
+                    Step::new(TAURI_CRATE, "cargo", &["add", "saola-native", "--ignore-rust-version"], "Tauri plugin: OS keychain / Android Keystore for tokens (tauri init pins rust-version 1.92, saola-native needs 1.99)")
                         .skip_if_in("Cargo.toml", "saola-native"),
                 );
             }
+            "ios" => steps.push(
+                Step::new(TAURI_DIR, "npx", &["tauri", "ios", "init", "--ci"], "Xcode project under src-tauri/gen/apple")
+                    .skip_if_in("src-tauri/gen/apple/ExportOptions.plist", ""),
+            ),
+            "android" => steps.push(
+                Step::new(TAURI_DIR, "npx", &["tauri", "android", "init", "--ci"], "Gradle project under src-tauri/gen/android")
+                    .skip_if_in("src-tauri/gen/android/gradlew", ""),
+            ),
             _ => {}
         }
     }
@@ -120,11 +160,18 @@ pub fn plan(targets: &[&str]) -> Vec<Step> {
 pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
     let mut notes = Vec::new();
     if targets.contains(&"native") {
-        notes.push("native: desktop needs only Rust + the system webview; iOS needs Xcode; Android needs JDK 17, the Android SDK and NDK");
-        notes.push("native: build/app is the Tauri project (`npx tauri init`); saola-native is added there");
+        notes.push("native: set `identifier` in platforms/tauri/src-tauri/tauri.conf.json to the app identifier from the design; it is permanent (changing it after release signs every user out)");
+        notes.push("native: register the keychain commands in platforms/tauri/src-tauri/src/lib.rs: .invoke_handler(tauri::generate_handler![saola_native::secure_get, saola_native::secure_set, saola_native::secure_delete])");
+        notes.push("native: desktop needs only Rust + the system webview; set `outDir` to build/web in sao.config.json, then `npm run tauri -- build` in the project root");
+    }
+    if targets.contains(&"ios") {
+        notes.push("ios: needs Xcode; build with `npm run tauri -- ios build` or `ios dev`");
+    }
+    if targets.contains(&"android") {
+        notes.push("android: needs JDK 17, the Android SDK and NDK (JAVA_HOME, ANDROID_HOME, NDK_HOME); build with `npm run tauri -- android build`");
     }
     if targets.contains(&"electron") {
-        notes.push("electron: serve the sao-dist output from app://saola and allow that origin in the API's CORS (see @saolabs/builder docs/STANDALONE_DIST.md)");
+        notes.push("electron: serve the sao-dist output from app://saola and allow that origin in the API's CORS (see @saolabs/builder docs/STANDALONE_DIST.md); set `outDir` to build/web in sao.config.json");
     }
     notes
 }
@@ -141,10 +188,21 @@ fn already_done(root: &Path, step: &Step) -> bool {
     }
 }
 
-/// Install the libraries a delivery target needs (`web`, `electron`, `native`); with no target, list them.
+/// The package name from `Cargo.toml`, used as the Tauri app and window name.
+fn app_name(root: &Path) -> String {
+    let text = std::fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default();
+    text.lines()
+        .find_map(|l| l.trim().strip_prefix("name").and_then(|r| r.trim_start().strip_prefix('=')).map(|v| v.trim().trim_matches('"').to_owned()))
+        .unwrap_or_else(|| "app".into())
+}
+
+/// Entry point of the Electron shell: loads the built site. Written once, never overwritten.
+const ELECTRON_MAIN_SOURCE: &str = "import { startSaolaApp } from '@saolabs/electron';\nimport { fileURLToPath } from 'node:url';\n\n// The sao-dist output; SAOLA_DIST=<path> overrides it.\nstartSaolaApp({ dist: process.env.SAOLA_DIST || fileURLToPath(new URL('../../build/web', import.meta.url)) });\n";
+
+/// Install the libraries and platform projects a delivery target needs (`web`, `electron`, `native`, `ios`, `android`); with no target, list them.
 #[command("saola:add")]
 async fn add(
-    /// Targets to add: web, electron, native.
+    /// Targets to add: web, electron, native, ios, android.
     targets: Vec<String>,
     /// Show the commands without running them.
     #[arg(long)]
@@ -164,7 +222,7 @@ async fn add(
         return Err(laravel::Error::msg("Run saola:add in the application directory containing Cargo.toml"));
     }
     let mut failed = Vec::new();
-    for step in plan(&wanted) {
+    for step in plan(&wanted, &app_name(root)) {
         if already_done(root, &step) {
             console.line(format!("  ✓ already there: {}", step.command_line()));
             continue;
@@ -174,6 +232,9 @@ async fn add(
             continue;
         }
         let dir = root.join(step.dir);
+        if step.dir.starts_with("platforms/") {
+            std::fs::create_dir_all(&dir).map_err(|e| laravel::Error::msg(e.to_string()))?;
+        }
         if !dir.is_dir() {
             console.warn(format!("  skipped: {} does not exist yet", step.dir));
             continue;
@@ -182,6 +243,16 @@ async fn add(
             Ok(status) if status.success() => {}
             Ok(status) => failed.push(format!("{} ({status})", step.command_line())),
             Err(error) => failed.push(format!("{} ({error})", step.command_line())),
+        }
+    }
+    if wanted.contains(&"electron") {
+        let main = root.join(ELECTRON_MAIN);
+        if main.exists() {
+            console.line(format!("  ✓ already there: {ELECTRON_MAIN}"));
+        } else if dry_run {
+            console.step(format!("write {ELECTRON_MAIN}  — Electron entry point"));
+        } else if let Err(e) = main.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&main, ELECTRON_MAIN_SOURCE)) {
+            failed.push(format!("write {ELECTRON_MAIN} ({e})"));
         }
     }
     for note in prerequisites(&wanted) {
@@ -206,13 +277,14 @@ mod tests {
     #[test]
     fn electron_and_native_include_web_once() {
         assert_eq!(resolve(&["native".into(), "electron".into()]).unwrap(), ["web", "native", "electron"]);
+        assert_eq!(resolve(&["android".into()]).unwrap(), ["web", "native", "android"]);
         assert_eq!(resolve(&["web".into(), "web".into()]).unwrap(), ["web"]);
-        assert!(resolve(&["mobile".into()]).unwrap_err().contains("known: web, electron, native"));
+        assert!(resolve(&["mobile".into()]).unwrap_err().contains("known: web, electron, native, ios, android"));
     }
 
     #[test]
     fn web_installs_the_client_toolchain_and_the_compiler() {
-        let lines = cmd(&plan(&["web"]));
+        let lines = cmd(&plan(&["web"], "demo"));
         assert!(lines.iter().any(|l| l == "cargo add saola-kit --features page"));
         assert!(lines.iter().any(|l| l == "cargo install saola-compiler"));
         assert!(lines.iter().any(|l| l == "npm install @saolabs/client"));
@@ -221,7 +293,7 @@ mod tests {
 
     #[test]
     fn electron_installs_the_scoped_package_and_skips_it_when_present() {
-        let steps = plan(&["electron"]);
+        let steps = plan(&["electron"], "demo");
         let step = steps.iter().find(|s| s.args.iter().any(|a| a.starts_with("@saolabs/electron"))).unwrap();
         assert!(step.command_line().contains("@saolabs/electron"));
         let dir = std::env::temp_dir().join(format!("saola-add-el-{}", std::process::id()));
@@ -232,10 +304,31 @@ mod tests {
     }
 
     #[test]
-    fn native_works_inside_the_tauri_project() {
-        let steps = plan(&["native"]);
-        assert!(steps.iter().any(|s| s.dir == "build/app" && s.args.first().map(String::as_str) == Some("add")));
-        assert!(prerequisites(&["native"]).iter().any(|n| n.contains("Android")));
+    fn native_builds_the_tauri_project_under_platforms() {
+        let steps = plan(&["native"], "demo");
+        let init = steps.iter().find(|s| s.args.first().map(String::as_str) == Some("tauri") && s.args.get(1).map(String::as_str) == Some("init")).unwrap();
+        assert_eq!(init.dir, "platforms/tauri");
+        assert!(init.args.windows(2).any(|w| w == ["-A", "demo"]));
+        assert!(steps.iter().any(|s| s.dir == "platforms/tauri/src-tauri" && s.args.first().map(String::as_str) == Some("add") && s.args.contains(&"--ignore-rust-version".to_string())));
+        assert!(steps.iter().all(|s| s.dir != "build/app"));
+        assert!(prerequisites(&["native"]).iter().any(|n| n.contains("identifier")));
+    }
+
+    #[test]
+    fn mobile_targets_init_the_tauri_mobile_projects() {
+        let lines = cmd(&plan(&["ios", "android"], "demo"));
+        assert!(lines.iter().any(|l| l.ends_with("npx tauri ios init --ci")));
+        assert!(lines.iter().any(|l| l.ends_with("npx tauri android init --ci")));
+        assert!(prerequisites(&["android"]).iter().any(|n| n.contains("NDK")));
+    }
+
+    #[test]
+    fn app_name_comes_from_cargo_toml() {
+        let dir = std::env::temp_dir().join(format!("saola-add-name-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"my-app\"\nversion = \"0.1.0\"\n").unwrap();
+        assert_eq!(app_name(&dir), "my-app");
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]
@@ -243,7 +336,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("saola-add-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("package.json"), r#"{"name":"x","dependencies":{"@saolabs/client":"1"}}"#).unwrap();
-        let steps = plan(&["web"]);
+        let steps = plan(&["web"], "demo");
         let client = steps.iter().find(|s| s.args.contains(&"@saolabs/client".to_string())).unwrap();
         let builder = steps.iter().find(|s| s.args.contains(&"@saolabs/builder".to_string())).unwrap();
         assert!(already_done(&dir, client));
