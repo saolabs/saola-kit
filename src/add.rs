@@ -22,8 +22,9 @@ const TARGETS: &[(&str, &str)] = &[
 const TAURI_DIR: &str = "platforms/tauri";
 const TAURI_CRATE: &str = "platforms/tauri/src-tauri";
 const ELECTRON_MAIN: &str = "platforms/electron/main.mjs";
-/// The built site both shells load. Set `outDir` to this in `sao.config.json`.
-const DIST_DIR: &str = "build/web";
+/// The built site each shell loads. A shell talks to the API across origins (absolute `apiUrl`, Bearer), so it has its own dist,
+/// built from `sao.dist.<shell>.json` with `outDir` `build/<shell>`; `sao-dist` writes it to `<outDir>/<context>`.
+const TAURI_DIST: &str = "build/tauri/web";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
@@ -132,7 +133,7 @@ pub fn plan(targets: &[&str], app: &str) -> Vec<Step> {
                     Step::new(
                         TAURI_DIR,
                         "npx",
-                        &["tauri", "init", "--ci", "-d", ".", "-A", app, "-W", app, "-D", &format!("../../../{DIST_DIR}"), "--before-dev-command", "", "--before-build-command", ""],
+                        &["tauri", "init", "--ci", "-d", ".", "-A", app, "-W", app, "-D", &format!("../../../{TAURI_DIST}"), "--before-dev-command", "", "--before-build-command", ""],
                         "the Tauri project (src-tauri/) that wraps the built site",
                     )
                     .skip_if_in("src-tauri/tauri.conf.json", ""),
@@ -162,7 +163,7 @@ pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
     if targets.contains(&"native") {
         notes.push("native: set `identifier` in platforms/tauri/src-tauri/tauri.conf.json to the app identifier from the design; it is permanent (changing it after release signs every user out)");
         notes.push("native: register the keychain commands in platforms/tauri/src-tauri/src/lib.rs: .invoke_handler(tauri::generate_handler![saola_native::secure_get, saola_native::secure_set, saola_native::secure_delete])");
-        notes.push("native: desktop needs only Rust + the system webview; set `outDir` to build/web in sao.config.json, then `npm run tauri -- build` in the project root");
+        notes.push("native: desktop needs only Rust + the system webview; add sao.dist.app.json ({ \"outDir\": \"build/tauri\", \"contexts\": { \"web\": {} } }), run `sao-dist --config sao.dist.app.json --mode app`, then `tauri build` in platforms/tauri");
     }
     if targets.contains(&"ios") {
         notes.push("ios: needs Xcode; build with `npm run tauri -- ios build` or `ios dev`");
@@ -171,7 +172,7 @@ pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
         notes.push("android: needs JDK 17, the Android SDK and NDK (JAVA_HOME, ANDROID_HOME, NDK_HOME); build with `npm run tauri -- android build`");
     }
     if targets.contains(&"electron") {
-        notes.push("electron: serve the sao-dist output from app://saola and allow that origin in the API's CORS (see @saolabs/builder docs/STANDALONE_DIST.md); set `outDir` to build/web in sao.config.json");
+        notes.push("electron: serve the sao-dist output from app://saola and allow that origin in the API's CORS (see @saolabs/builder docs/STANDALONE_DIST.md); build the shell's dist into build/electron (sao-dist with outDir build/electron; the entry point loads build/electron/web)");
     }
     notes
 }
@@ -197,7 +198,7 @@ fn app_name(root: &Path) -> String {
 }
 
 /// Entry point of the Electron shell: loads the built site. Written once, never overwritten.
-const ELECTRON_MAIN_SOURCE: &str = "import { startSaolaApp } from '@saolabs/electron';\nimport { fileURLToPath } from 'node:url';\n\n// The sao-dist output; SAOLA_DIST=<path> overrides it.\nstartSaolaApp({ dist: process.env.SAOLA_DIST || fileURLToPath(new URL('../../build/web', import.meta.url)) });\n";
+const ELECTRON_MAIN_SOURCE: &str = "import { startSaolaApp } from '@saolabs/electron';\nimport { fileURLToPath } from 'node:url';\n\n// The sao-dist output; SAOLA_DIST=<path> overrides it.\nstartSaolaApp({ dist: process.env.SAOLA_DIST || fileURLToPath(new URL('../../build/electron/web', import.meta.url)) });\n";
 
 /// Install the libraries and platform projects a delivery target needs (`web`, `electron`, `native`, `ios`, `android`); with no target, list them.
 #[command("saola:add")]
