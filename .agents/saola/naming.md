@@ -9,6 +9,8 @@ Use this when the application has no name yet, when the user doubts the one they
 - Language and market: which languages the name must work in (a Vietnamese name should survive without diacritics in a URL and in speech; one for several markets must not mean something bad in any of them).
 - Constraints: names they already like or hate, a company or product family it must sit beside, a domain extension they want (`.com`, `.vn`, `.app`, `.ai`), whether the name may be descriptive.
 
+If two answers pull against each other (for example "keep a Vietnamese flavour" and "no constraints"), do not guess silently: treat the narrower one as a preference, say so in one line ("Vietnamese flavour is a preference, not a requirement") and let the user correct it. Offer candidates that satisfy the preference first, then a few that ignore it.
+
 ## 2. Candidates
 
 Offer 12 names in four families, three each, each with a one-line reason:
@@ -35,7 +37,11 @@ dig +short NS <slug>.com             # empty usually means unregistered; repeat 
 gh repo view <owner>/<slug>          # the user's GitHub account or organisation
 ```
 
-Also run a web search for the name plus the product category to see who already uses it. Report each result as free, taken or unclear, with how you know. A free domain or package is not legal clearance: tell the user a trademark search is theirs to do before launch.
+Also run a web search for the name plus the product category to see who already uses it. Report each result as free, taken or unclear, with how you know. Read the results with their limits in mind:
+
+- A user or organisation name taken on GitHub does not block a repository of that name inside the user's own account or organisation; report it as a note, not as "taken".
+- A domain with name servers is registered, but may only be parked; no name servers is a strong hint, not proof. Say which you saw.
+- A free domain or package is not legal clearance: tell the user a trademark search is theirs to do before launch.
 
 ## 5. Shortlist and record
 
