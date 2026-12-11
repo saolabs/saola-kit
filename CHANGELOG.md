@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.5
+- (config) `sao.config.json` gains `apps` with per-platform `targets` on top of `contexts`. New commands write it: `saola:config:init` (five presets), `saola:context:add`, `saola:app:add`, `saola:app:target` and `saola:config:show`, which prints the resolved table. Reference in `docs/cli-and-multi-platform.md` (Vietnamese in `docs/vi/`).
+- (platform) `saola:platform:init` scaffolds `platforms/<name>`, `saola:build [app:target] [--release]` builds web, Tauri and native SwiftUI/Compose targets into `build/<name>` (default icons ship with the crate), and `saola:ci:init` writes a GitHub Actions release workflow for macOS, Windows and Linux. `saola:add` accepts `--engine swiftui|compose|tauri`.
+- (page) `saola:export-dist` shares its writer with `saola:build`; `RouteIndex::context_link_entries` lists a context's own non-page routes for the client link table.
+- (agents) New guide `multi-platform-config.md` and skill `saola-config`; `saola:agents` installs both. Projects that installed earlier guides must move `.agents/saola` aside and rerun.
+
 ## 0.4.4
 - (context, view) `href()`/`route()` in SSR templates now see the current request, so a route of the same context renders as a path (`/register`), as the client and handlers do; before, SSR only knew the context and gave an absolute URL on the primary URL. `SetCurrentContext` records the request origin; new `current_href_options()` returns href options for the current request (context and origin, or none outside a request, which keeps absolute URLs for mail and jobs).
 
