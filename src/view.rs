@@ -10,7 +10,7 @@ use std::sync::Arc;
 use laravel::view::minijinja::value::ValueKind;
 use laravel::view::minijinja::{self, Error as JinjaError, ErrorKind, State, Value as JinjaValue};
 
-use crate::context::{HrefOptions, SharedRouteIndex, current_context};
+use crate::context::{SharedRouteIndex, current_href_options};
 use crate::i18n::TextResolver;
 
 /// Biến hệ thống mà `PageResponse::ssr` đặt vào dữ liệu render (tên cố định theo hợp đồng).
@@ -208,10 +208,7 @@ pub fn register_ssr_helpers(
                     string_params.insert(key.to_string(), value.to_string());
                 }
             }
-            let mut options = HrefOptions::default();
-            if let Some(ctx) = current_context() {
-                options.context = Some(ctx);
-            }
+            let options = current_href_options();
             let index = shared.index().map_err(|e| err(e.to_string()))?;
             index.href(name, &string_params, &options).map_err(|e| err(e.to_string()))
         };

@@ -10,6 +10,7 @@ use laravel::testing::prelude::*;
 use saola_kit::SaolaServiceProvider;
 use saola_kit::context::{
     ContextRoutes, ContextSpec, ContextTarget, HrefOptions, RouteIndex, current_context,
+    current_href_options,
 };
 use saola_kit::module::{ModuleRegistry, SaolaModule};
 
@@ -109,6 +110,12 @@ impl SaolaModule for MultiContextDemoModule {
                     current_context().unwrap_or_default()
                 })
                 .name("home");
+                m.get("/demo/links", async || -> laravel::Result<String> {
+                    let index = laravel::resolve::<RouteIndex>().await?;
+                    let at = |name: &str| index.href(name, &BTreeMap::new(), &current_href_options());
+                    Ok(format!("{} {} {}", at("web.demo.home")?, at("admin.demo.dashboard")?, at("hostadmin.demo.panel")?))
+                })
+                .name("links");
             });
         } else if ctx.is("admin") {
             ctx.module("demo", "/demo", |m| {
@@ -171,6 +178,9 @@ async fn saola_module_routes_across_multiple_contexts_and_domains() -> laravel::
     app.get("/demo").await.assert_ok().assert_see("web");
     app.get("/admin/demo").await.assert_ok().assert_see("admin");
     app.get("/api/demo/ping").await.assert_ok().assert_see("api");
+    // href() outside the handler's own options (SSR) still sees this request: same context → path, others → URL on this host.
+    app.get("/demo/links").header("host", "localhost").await.assert_ok()
+        .assert_see("/demo http://localhost/admin/demo http://admin.example.test/panel");
 
     app.get("/panel")
         .header("host", "admin.example.test")
