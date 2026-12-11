@@ -13,6 +13,7 @@ pub use router::{
 };
 
 const CONTEXT_KEY: &str = "saola.current_context";
+const ORIGIN_KEY: &str = "saola.request_origin";
 
 /// Registry of declared Saola contexts and routes, used to build a [`RouteIndex`].
 #[derive(Debug, Clone, Default)]
@@ -122,6 +123,21 @@ pub fn set_current_context(slug: &str) {
 /// Returns the active Saola context slug stored in the current Laravel request context, if any.
 pub fn current_context() -> Option<String> {
     laravel::context::get_hidden::<String>(CONTEXT_KEY)
+}
+
+/// Records the origin (`scheme://host[:port]`) of the incoming request, so href() outside a handler (SSR) sees it.
+pub fn set_request_origin(origin: &str) {
+    laravel::context::add_hidden(ORIGIN_KEY, origin);
+}
+
+/// href() options for the current request: its context and origin when inside one, otherwise none
+/// (no request, e.g. a mail or a job, gives absolute URLs on the primary URL).
+pub fn current_href_options() -> HrefOptions {
+    let context = current_context();
+    match laravel::context::get_hidden::<String>(ORIGIN_KEY) {
+        Some(origin) => HrefOptions::from_url(&origin, context.as_deref()),
+        None => HrefOptions { context, ..HrefOptions::default() },
+    }
 }
 
 #[cfg(test)]

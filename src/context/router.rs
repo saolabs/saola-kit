@@ -7,7 +7,7 @@ use laravel::routing::{Handler, Route, Router};
 
 use super::hosts::ContextError;
 use super::perm::{PermScope, RoutePerm};
-use super::{ClientPage, ContextRegistry, ContextSpec, RouteEntry, RouteIndex, set_current_context};
+use super::{ClientPage, ContextRegistry, ContextSpec, HrefOptions, RouteEntry, RouteIndex, set_current_context, set_request_origin};
 
 /// Lazily builds and caches a [`RouteIndex`] from a shared [`ContextRegistry`]
 /// once deferred route closures have run.
@@ -98,8 +98,16 @@ impl Middleware for SetCurrentContext {
         } else {
             request
         };
+        let from = HrefOptions::from_request(&request);
+        let origin = from.request_host.map(|host| {
+            let port = from.request_port.map(|p| format!(":{p}")).unwrap_or_default();
+            format!("{}://{host}{port}", from.request_scheme.as_deref().unwrap_or("http"))
+        });
         async move {
             set_current_context(&slug);
+            if let Some(origin) = origin {
+                set_request_origin(&origin);
+            }
             Ok(next.run(request).await)
         }
     }

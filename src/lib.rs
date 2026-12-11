@@ -260,7 +260,7 @@ pub mod prelude {
     pub use crate::context::{
         ContextError, ContextHosts, ContextLinksRule, ContextRegistry, ContextRoute, ContextRoutes,
         ContextSpec, ContextTarget, HrefOptions, RouteEntry, RouteIndex, SetCurrentContext,
-        SharedRouteIndex, current_context, set_current_context,
+        SharedRouteIndex, current_context, current_href_options, set_current_context,
     };
 
     #[cfg(feature = "envelope")]
