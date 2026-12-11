@@ -27,5 +27,14 @@ Saola always supports all three presentation modes. Pick the mode per context ba
 
 1. **Default mobile and desktop to Direct views (`standalone`)** unless the user explicitly asks for switchable themes on mobile/desktop.
 2. **Never place a loose CSS file at `{context}/foo.css` or `{context}/themes/default/foo.css`.** Always put it in `assets/css/app.css`; `sao-dist` discovers `{context}/assets/css/app.css` and `{context}/themes/{theme}/assets/css/app.css` automatically without manual `dist.assets` or `dist.styles` entries.
-3. **Use relative view variables inside `.sao` (`@extends(__layout__ + 'base')`, `@import(__component__ + 'card')`)** and shared client helpers under `resources/saola/_app/`.
+3. **Use relative view variables inside `.sao` (`@extends(__layout__ + 'base')`, `@use(__component__ + 'card' as Card)`)** and shared client helpers under `resources/saola/_app/`.
 4. Keep auth/guest middleware aligned on server routes and client guards, handle loading/empty/error states with `@await`, and source UI copy from locale catalogs.
+
+### Declarations in `.sao` (Rust projects)
+
+- Load child views with `@use(path as Name)`; import JS/TS modules at the top of the file with `@import({ a } from '…')` / `@import(type { T } from '…')` (inside `<script setup>` keep a plain `import`). The old `@import(path as Name)` and `@importView` still work but are deprecated.
+- Parentheses are optional for top-level declarations outside `<script>`/`<template>`: `@state n: number = 0`, `@vars { rows: any[] = [] }`, `@props { name: string = 'x' }`, `@use path as Name`, `@const [a, b] = useState(0), c = 1;`. `@var` is an alias of `@vars`. `@extends __layout__ + 'app'` also works without parentheses inside `<template>`.
+- Order declarations as: `@import`/`@use`, then inputs (`@props` for components, `@vars` for pages/layouts), then `@state`/`@computed`, then `@const`/`@let`/`@asset`. Use `name: Type = value`; avoid `any`. Keep one place for a view's declarations (top of file or inside `<script setup>`), and type all of them when any is typed.
+- `@viewtype page|layout|component` is optional and advisory (it changes no output): a view extended by another is a layout, one called directly by a handler is a page, one included by another view is a component (the default).
+
+Full standard: `docs/SAO_DECLARATION_STANDARD_2026-12-11.md` in the saola-ecosystem repo.
