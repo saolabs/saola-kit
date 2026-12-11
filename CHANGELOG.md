@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.6
+- (agents) `presentation.md` documents the Rust compiler's declaration forms: `@use(path as Name)` for child views, `@import({ a } from '…')` for JS/TS imports, optional parentheses on top-level declarations, `@var` as an alias of `@vars`, the advisory `@viewtype page|layout|component` and `@extends` without parentheses. Guides only; no code change. Projects that installed earlier guides must move `.agents/saola` aside and rerun `saola:agents`.
+
 ## 0.4.5
 - (config) `sao.config.json` gains `apps` with per-platform `targets` on top of `contexts`. New commands write it: `saola:config:init` (five presets), `saola:context:add`, `saola:app:add`, `saola:app:target` and `saola:config:show`, which prints the resolved table. Reference in `docs/cli-and-multi-platform.md` (Vietnamese in `docs/vi/`).
 - (platform) `saola:platform:init` scaffolds `platforms/<name>`, `saola:build [app:target] [--release]` builds web, Tauri and native SwiftUI/Compose targets into `build/<name>` (default icons ship with the crate), and `saola:ci:init` writes a GitHub Actions release workflow for macOS, Windows and Linux. `saola:add` accepts `--engine swiftui|compose|tauri`.
