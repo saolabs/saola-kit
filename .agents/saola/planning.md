@@ -11,7 +11,7 @@ Read `AGENTS.md`, `Cargo.toml`, `package.json`, `docs/`, `src/modules/`, `resour
 Ask in rounds of at most four questions, one theme per round, each with a proposed default so the user can answer in a word. Use the structured-question tool when the client has one. Settle every theme, or record it as an open question with an owner. Never invent a product rule (who may approve, how long data is kept, what a plan costs): ask, or list it under Open questions.
 
 1. **Name, purpose and users.** First the name: ask what the application is called. If there is none, or the user is unsure, follow [naming.md](naming.md) (the `saola-name` skill) before going on; the name fixes the design file's slug and the app identifier. Then the problem, the actors and their roles, the outcome that means it worked, expected size (users, records, traffic).
-2. **Surfaces and delivery.** Which contexts exist (`web` public pages, `app` signed-in workspace, `admin` operators, `api` JSON clients). Server-rendered pages, a static SPA from `sao-dist`, a desktop app (Electron, or native/Tauri), mobile. Offline needs. Languages.
+2. **Surfaces, presentation mode, and delivery.** Which contexts exist (`web`, `app`, `mobile`, `admin`, `api`). For each context, decide whether it uses **Direct views (`standalone`)** (default for mobile/desktop/admin), **System themes (`theme`)**, or **Admin-managed themes (`admin-theme`)** (see [presentation.md](presentation.md)). Decide engines (`ssr`, `spa`, `tauri`, `electron`, `swiftui`, `compose`), offline needs, and languages.
 3. **Domain and data.** Entities and their relations, who owns each record, tenancy, lifecycle states and legal transitions, volumes, retention and deletion, files and media.
 4. **Behaviour.** The three to seven main flows end to end, permissions per action, notifications and mail, background jobs, integrations (payment, AI, third-party APIs).
 5. **Authentication.** Who signs in and how. Server-rendered pages use a cookie session with CSRF; static, desktop and mobile builds use a short access token with a rotating refresh token. Social login, roles, device sessions.
@@ -28,7 +28,7 @@ Create `docs/DESIGN_<slug>_<YYYY-MM-DD>.md` (the slug is the chosen name) from [
 - Ids are uuid everywhere; order by `created_at`. One migration file per domain (`create_<domain>_tables`).
 - Code is organised by domain: `src/modules/<domain>/` with handlers (parse, authorise, respond) over services (invariants, transactions) over models. Expose explicit DTO projections, never models, to clients.
 - Every route outside `api` has a name that carries its context (`web.todos`, `admin.users.edit`). Views link only through `href('<route name>', params)`. Read [urls-and-auth.md](urls-and-auth.md).
-- Views live in `resources/saola/<context>/themes/<theme>/views/`; shared client code in `resources/saola/_app/`; assets with the code that owns them.
+- Context sources follow [presentation.md](presentation.md): `resources/saola/<context>/{app,assets,views}` for direct views, or `themes/<theme>/{app,assets,views,lang}` when themed; shared client code in `resources/saola/_app/`. Never place loose `.css` files outside `assets/`.
 - Server-side authority: ownership, permissions and invariants are checked on the server for every mutation; the client check is a convenience.
 
 ## 4. Decide the libraries
@@ -47,6 +47,8 @@ Map the delivery targets to what to install, and write the commands into the doc
 | Database | the matching `database-postgres`, `database-mysql` or `database-sqlite` feature |
 
 `cargo run -- saola:add` with no argument lists the targets; `--dry-run` shows the commands first. Ask before adding a library the design does not need. Where each platform's files live (`src/`, `resources/saola/`, `platforms/`, `build/`) is in [project-layout.md](project-layout.md); record the platforms and the bundle id in the design before running the command.
+
+After choosing contexts and apps, scaffold `sao.config.json` via CLI (`cargo run -- saola:config:init --preset default|unified|split-mobile|per-platform|multi-app`, plus `saola:context:add` / `saola:app:add` / `saola:app:target`) and verify with `cargo run -- saola:config:show` (see [multi-platform-config.md](multi-platform-config.md)). Both `desktop` and `mobile` default to Tauri and default to context `app`.
 
 ## 5. Hand off and keep it true
 

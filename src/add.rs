@@ -8,6 +8,9 @@ use laravel::console::{Console, command};
 use std::path::Path;
 use std::process::Command;
 
+use crate::config_cmd::{ensure_config_file, resolve_target_shorthand};
+use crate::platform::{electron_main_source, relative_path, scaffold_target, sync_tauri_config};
+
 
 /// What a target is for, shown by `saola:add` with no argument.
 const TARGETS: &[(&str, &str)] = &[
@@ -163,7 +166,7 @@ pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
     if targets.contains(&"native") {
         notes.push("native: set `identifier` in platforms/tauri/src-tauri/tauri.conf.json to the app identifier from the design; it is permanent (changing it after release signs every user out)");
         notes.push("native: register the keychain commands in platforms/tauri/src-tauri/src/lib.rs: .invoke_handler(tauri::generate_handler![saola_native::secure_get, saola_native::secure_set, saola_native::secure_delete])");
-        notes.push("native: desktop needs only Rust + the system webview; add sao.dist.app.json ({ \"outDir\": \"build/tauri\", \"contexts\": { \"web\": {} } }), run `sao-dist --config sao.dist.app.json --mode app`, then `tauri build` in platforms/tauri");
+        notes.push("native: desktop and mobile default to Tauri; initialize `sao.config.json` with `cargo run -- saola:config:init` (or `saola:app:add`), build the dist with `npx sao-dist --app main:desktop --mode app`, then `tauri build` in platforms/tauri");
     }
     if targets.contains(&"ios") {
         notes.push("ios: needs Xcode; build with `npm run tauri -- ios build` or `ios dev`");
@@ -208,20 +211,62 @@ async fn add(
     /// Show the commands without running them.
     #[arg(long)]
     dry_run: bool,
+    /// Optional native engine override for ios/android (tauri, swiftui, compose).
+    #[arg(long)]
+    engine: Option<String>,
+    /// Path to sao.config.json.
+    #[arg(long, default_value = "sao.config.json")]
+    config: String,
     console: &mut Console,
 ) -> laravel::Result<()> {
     if targets.is_empty() {
         for (name, what) in TARGETS {
             console.line(format!("  {name:<9} {what}"));
         }
-        console.line("Usage: saola:add <target…> [--dry-run]");
+        console.line("Usage: saola:add <target…> [--engine swiftui|compose|tauri] [--dry-run]");
         return Ok(());
     }
-    let wanted = resolve(&targets).map_err(laravel::Error::msg)?;
+    let requested = resolve(&targets).map_err(laravel::Error::msg)?;
     let root = Path::new(".");
     if !root.join("Cargo.toml").is_file() {
         return Err(laravel::Error::msg("Run saola:add in the application directory containing Cargo.toml"));
     }
+
+    let (cfg, created_cfg) = if dry_run && !root.join(&config).exists() {
+        (serde_json::json!({}), false)
+    } else {
+        ensure_config_file(root, &config)?
+    };
+    if created_cfg {
+        console.step(format!("Created `{config}` (default preset)."));
+    }
+
+    let target_engine = |name: &str| -> Option<String> {
+        if let Some(e) = &engine
+            && matches!(name, "ios" | "android")
+        {
+            return Some(e.clone());
+        }
+        resolve_target_shorthand(&cfg, name).ok().map(|t| t.engine)
+    };
+    let ios_native = targets.iter().any(|t| t == "ios") && target_engine("ios").as_deref() == Some("swiftui");
+    let android_native = targets.iter().any(|t| t == "android") && target_engine("android").as_deref() == Some("compose");
+
+    let mut wanted: Vec<&'static str> = Vec::new();
+    for step_target in requested {
+        if step_target == "native"
+            && !targets.iter().any(|t| t == "native")
+            && (!targets.iter().any(|t| t == "ios") || ios_native)
+            && (!targets.iter().any(|t| t == "android") || android_native)
+        {
+            continue;
+        }
+        if (step_target == "ios" && ios_native) || (step_target == "android" && android_native) {
+            continue;
+        }
+        wanted.push(step_target);
+    }
+
     let mut failed = Vec::new();
     for step in plan(&wanted, &app_name(root)) {
         if already_done(root, &step) {
@@ -246,16 +291,76 @@ async fn add(
             Err(error) => failed.push(format!("{} ({error})", step.command_line())),
         }
     }
+
+    if wanted.contains(&"native")
+        && !dry_run
+        && let Ok(desktop_target) = resolve_target_shorthand(&cfg, "desktop")
+    {
+        let _ = sync_tauri_config(root, &desktop_target, true);
+    }
+
     if wanted.contains(&"electron") {
-        let main = root.join(ELECTRON_MAIN);
+        let resolved_electron = resolve_target_shorthand(&cfg, "desktop")
+            .ok()
+            .filter(|t| t.engine == "electron");
+        let main_rel = resolved_electron
+            .as_ref()
+            .map(|t| format!("{}/main.mjs", t.platform_dir.trim_end_matches('/')))
+            .unwrap_or_else(|| ELECTRON_MAIN.to_owned());
+        let main = root.join(&main_rel);
         if main.exists() {
-            console.line(format!("  ✓ already there: {ELECTRON_MAIN}"));
+            console.line(format!("  ✓ already there: {main_rel}"));
         } else if dry_run {
-            console.step(format!("write {ELECTRON_MAIN}  — Electron entry point"));
-        } else if let Err(e) = main.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&main, ELECTRON_MAIN_SOURCE)) {
-            failed.push(format!("write {ELECTRON_MAIN} ({e})"));
+            console.step(format!("write {main_rel}  — Electron entry point"));
+        } else {
+            let source = resolved_electron.as_ref().map_or_else(
+                || ELECTRON_MAIN_SOURCE.to_owned(),
+                |t| {
+                    let rel = relative_path(
+                        Path::new(&t.platform_dir),
+                        Path::new(&t.out_dir).join(&t.context).as_path(),
+                    );
+                    electron_main_source(&rel)
+                },
+            );
+            if let Err(e) = main.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&main, source)) {
+                failed.push(format!("write {main_rel} ({e})"));
+            }
         }
     }
+
+    for (name, is_native) in [("ios", ios_native), ("android", android_native)] {
+        if !is_native {
+            continue;
+        }
+        if let Ok(mut resolved) = resolve_target_shorthand(&cfg, name) {
+            if let Some(eng) = &engine {
+                resolved.engine = eng.clone();
+                if eng == "swiftui" && !resolved.platform_dir.ends_with("/ios") {
+                    resolved.platform_dir = "platforms/ios".into();
+                    resolved.out_dir = "platforms/ios/generated".into();
+                } else if eng == "compose" && !resolved.platform_dir.ends_with("/android") {
+                    resolved.platform_dir = "platforms/android".into();
+                    resolved.out_dir = "platforms/android/generated".into();
+                }
+            }
+            match scaffold_target(root, &cfg, &resolved, false, dry_run) {
+                Ok(report) => {
+                    for f in &report.created {
+                        console.line(format!("  + {f}"));
+                    }
+                    for f in &report.existing {
+                        console.line(format!("  ✓ exists: {f}"));
+                    }
+                    for n in &report.notes {
+                        console.note("Note", n);
+                    }
+                }
+                Err(e) => failed.push(format!("scaffold {name} ({e})")),
+            }
+        }
+    }
+
     for note in prerequisites(&wanted) {
         console.note("Before you build", note);
     }

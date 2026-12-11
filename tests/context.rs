@@ -141,3 +141,17 @@ fn filters_client_links_by_ability() {
     assert!(admin_links.links.contains_key("admin.dashboard"));
     assert!(!admin_links.links.contains_key("internal.health"));
 }
+
+#[test]
+fn context_link_entries_exports_same_context_routes_for_non_page_endpoints() {
+    let index = sample_index();
+
+    let web_self = index.context_link_entries("web");
+    assert_eq!(web_self["web.home"].uri, "/");
+    assert_eq!(web_self["web.chat.show"].uri, "/tin-nhan/{id?}");
+    assert_eq!(web_self["web.posts.show"].uri, "/blog/{slug}");
+    assert!(!web_self.contains_key("admin.dashboard"));
+
+    let cross_only = index.client_links("web", &[]);
+    assert!(!cross_only.links.contains_key("web.chat.show"));
+}

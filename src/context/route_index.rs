@@ -477,6 +477,31 @@ impl RouteIndex {
         }
     }
 
+    /// Link table entries belonging to `context` itself (e.g. non-page session/XHR routes).
+    pub fn context_link_entries(&self, context: &str) -> BTreeMap<String, ClientLinkEntry> {
+        let mut links = BTreeMap::new();
+        for (name, route) in &self.routes {
+            if route.context.as_deref() != Some(context) {
+                continue;
+            }
+            let ctx_hosts = self
+                .contexts
+                .get(context)
+                .map(|c| c.hosts.as_slice())
+                .unwrap_or(&[]);
+            let overrides_hosts = route.hosts.as_slice() != ctx_hosts;
+            links.insert(
+                name.clone(),
+                ClientLinkEntry {
+                    context: context.to_owned(),
+                    uri: route.uri.clone(),
+                    hosts: overrides_hosts.then(|| route.hosts.clone()),
+                },
+            );
+        }
+        links
+    }
+
     fn current_context(&self, options: &HrefOptions) -> Option<String> {
         if let Some(route_name) = &options.current_route_name
             && let Some(route) = self.routes.get(route_name)
@@ -630,14 +655,14 @@ fn encode_laravel_path(path: &str) -> String {
     let mut out = String::with_capacity(encoded.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Some(decoded) = decode_hex_byte(bytes[i + 1], bytes[i + 2])
-                && ALLOWED.contains(&decoded)
-            {
-                out.push(decoded as char);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Some(decoded) = decode_hex_byte(bytes[i + 1], bytes[i + 2])
+            && ALLOWED.contains(&decoded)
+        {
+            out.push(decoded as char);
+            i += 3;
+            continue;
         }
         out.push(bytes[i] as char);
         i += 1;

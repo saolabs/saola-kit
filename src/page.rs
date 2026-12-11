@@ -270,6 +270,23 @@ pub async fn dist_runtime(contexts: &[String]) -> Value {
 /// routes from here instead of declaring them a second time.
 ///
 /// `contexts` empty means every context that has a client (not `Api`).
+pub(crate) async fn write_dist_runtime(contexts: &[String], out: &str) -> laravel::Result<Vec<String>> {
+    let registry = laravel::resolve::<ContextRegistry>().await?;
+    let known: Vec<String> = registry.contexts().iter().filter(|s| !matches!(s.target, crate::context::ContextTarget::Api)).map(|s| s.slug.clone()).collect();
+    let chosen = if contexts.is_empty() { known.clone() } else { contexts.to_vec() };
+    if let Some(unknown) = chosen.iter().find(|c| !known.contains(c)) {
+        return Err(laravel::Error::msg(format!("context `{unknown}` has no client (known: {})", known.join(", "))));
+    }
+    let json = serde_json::to_string_pretty(&dist_runtime(&chosen).await)?;
+    if let Some(dir) = std::path::Path::new(out).parent()
+        && !dir.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(out, json)?;
+    Ok(chosen)
+}
+
 #[laravel::console::command("saola:export-dist")]
 pub async fn export_dist(
     /// Contexts to export; default: every context with a client.
@@ -279,17 +296,7 @@ pub async fn export_dist(
     out: String,
     console: &mut laravel::console::Console,
 ) -> laravel::Result<()> {
-    let registry = laravel::resolve::<ContextRegistry>().await?;
-    let known: Vec<String> = registry.contexts().iter().filter(|s| !matches!(s.target, crate::context::ContextTarget::Api)).map(|s| s.slug.clone()).collect();
-    let chosen = if contexts.is_empty() { known.clone() } else { contexts };
-    if let Some(unknown) = chosen.iter().find(|c| !known.contains(c)) {
-        return Err(laravel::Error::msg(format!("context `{unknown}` has no client (known: {})", known.join(", "))));
-    }
-    let json = serde_json::to_string_pretty(&dist_runtime(&chosen).await)?;
-    if let Some(dir) = std::path::Path::new(&out).parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(&out, json)?;
+    let chosen = write_dist_runtime(&contexts, &out).await?;
     console.success(format!("Exported {} to `{out}`.", chosen.join(", ")));
     Ok(())
 }
@@ -315,6 +322,18 @@ impl ContextRouting {
             let links = index.client_links(context, &[]);
             out.primary = links.primary;
             out.links = links.links.into_iter().filter_map(|(k, v)| Some((k, serde_json::to_value(v).ok()?))).collect();
+            let page_names: std::collections::HashSet<&str> = out
+                .routes
+                .iter()
+                .filter_map(|r| r.get("name").and_then(|v| v.as_str()))
+                .collect();
+            for (name, entry) in index.context_link_entries(context) {
+                if !page_names.contains(name.as_str()) && !out.links.contains_key(&name)
+                    && let Ok(val) = serde_json::to_value(entry)
+                {
+                    out.links.insert(name, val);
+                }
+            }
             out.contexts = links.contexts.into_iter().filter_map(|(k, v)| Some((k, serde_json::to_value(v).ok()?))).collect();
         }
         out

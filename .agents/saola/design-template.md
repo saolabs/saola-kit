@@ -20,7 +20,11 @@ What it is, for whom, the outcome that means it worked, expected size.
 |---|---|---|
 
 ## 3. Delivery and libraries
-Targets (web SSR, static SPA, Electron, native desktop, mobile; where each lives per [project-layout.md](project-layout.md)), the contexts each uses, and the commands to install them (`cargo run -- saola:add …`, saola-kit features, database).
+Targets (web SSR, static SPA, Electron, Tauri desktop/mobile, SwiftUI/Compose; where each lives per [project-layout.md](project-layout.md)) and the CLI commands to scaffold & install them (`cargo run -- saola:config:init`, `saola:app:add`, `saola:add …`, saola-kit features, database).
+
+| App | Bundle identifier | Web context (mode) | Desktop context & engine | Mobile context & engine | Guard |
+|---|---|---|---|---|---|
+| `main` | `com.example.app` | `web` (`ssr`, `standalone`/`theme`) | `app` (`standalone`, `tauri`) | `app` (`standalone`, `tauri`) | `web` |
 
 ## 4. Architecture
 Contexts and what each serves. One subsection per domain module (`src/modules/<domain>/`): responsibility, the services it owns, what it exposes to others.

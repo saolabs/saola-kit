@@ -35,6 +35,7 @@ fn default_user(auth: Option<&ClientAuthProjection>) -> Value {
 
 /// `document`: template là TÀI LIỆU HOÀN CHỈNH (chuỗi `@extends` kết thúc ở view hệ thống `__system__ ~ 'app'`): `extras` (saola_boot_json,
 /// saola_envelope_json…) được đặt làm biến để view hệ thống in, và không render block meta riêng (chính view hệ thống đã nhận chúng).
+#[allow(clippy::too_many_arguments)]
 pub fn render_page<T: Serialize>(
     template: &str,
     site: Option<&Value>,

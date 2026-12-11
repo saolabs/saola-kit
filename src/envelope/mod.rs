@@ -374,21 +374,21 @@ impl<T: Serialize> PageResponse<T> {
 
         // Chế độ tài liệu: kết quả render LÀ cả trang (view hệ thống nằm trong chuỗi @extends), không qua shell.
         #[cfg(feature = "view")]
-        if let (Some(spec), Some(out)) = (&self.ssr, &ssr_out) {
-            if spec.document {
-                let mut response = out.html.clone().into_response();
-                response = response.with_status(self.status);
-                if let Some(rev) = self.view_revision.clone() {
-                    response = response.with_header(HEADER_VIEW_REVISION, rev);
-                }
-                if let Some(rev) = self.language_revision.clone() {
-                    response = response.with_header(HEADER_LANGUAGE_REVISION, rev);
-                }
-                for (name, value) in self.headers.clone() {
-                    response = response.with_header(name, value);
-                }
-                return response;
+        if let (Some(spec), Some(out)) = (&self.ssr, &ssr_out)
+            && spec.document
+        {
+            let mut response = out.html.clone().into_response();
+            response = response.with_status(self.status);
+            if let Some(rev) = self.view_revision.clone() {
+                response = response.with_header(HEADER_VIEW_REVISION, rev);
             }
+            if let Some(rev) = self.language_revision.clone() {
+                response = response.with_header(HEADER_LANGUAGE_REVISION, rev);
+            }
+            for (name, value) in self.headers.clone() {
+                response = response.with_header(name, value);
+            }
+            return response;
         }
 
         #[cfg(feature = "view")]

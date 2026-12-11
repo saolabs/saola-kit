@@ -10,11 +10,13 @@ const FILES: &[(&str, &str)] = &[
     (".agents/saola/urls-and-auth.md", include_str!("../.agents/saola/urls-and-auth.md")),
     (".agents/saola/planning.md", include_str!("../.agents/saola/planning.md")),
     (".agents/saola/project-layout.md", include_str!("../.agents/saola/project-layout.md")),
+    (".agents/saola/multi-platform-config.md", include_str!("../.agents/saola/multi-platform-config.md")),
     (".agents/saola/naming.md", include_str!("../.agents/saola/naming.md")),
     (".agents/saola/design-template.md", include_str!("../.agents/saola/design-template.md")),
     (".claude/skills/saola-plan/SKILL.md", include_str!("../.agents/skills/saola-plan/SKILL.md")),
     (".claude/skills/saola-name/SKILL.md", include_str!("../.agents/skills/saola-name/SKILL.md")),
     (".claude/skills/saola-urls-and-auth/SKILL.md", include_str!("../.agents/skills/saola-urls-and-auth/SKILL.md")),
+    (".claude/skills/saola-config/SKILL.md", include_str!("../.agents/skills/saola-config/SKILL.md")),
 ];
 const LINK: &str = "For Saola application design and implementation, read [.agents/saola/README.md](.agents/saola/README.md).";
 
@@ -22,7 +24,7 @@ const LINK: &str = "For Saola application design and implementation, read [.agen
 #[command("saola:agents")]
 async fn install_agents(console: &mut Console) -> laravel::Result<()> {
     install(Path::new(".")).map_err(|e| laravel::Error::msg(e.to_string()))?;
-    console.line("Saola guides ready in .agents/saola/ and skills in .claude/skills/ (/saola-plan starts a design, /saola-name helps choose a name)");
+    console.line("Saola guides ready in .agents/saola/ and skills in .claude/skills/ (/saola-plan starts a design, /saola-name helps choose a name, /saola-config scaffolds sao.config.json)");
     Ok(())
 }
 

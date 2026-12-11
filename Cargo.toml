@@ -10,7 +10,7 @@ keywords = ["saola","laravel","spa","ssr","web"]
 categories = ["web-programming","web-programming::http-server"]
 description = "Saola core toolkit for Laravel for Rust (contexts, envelope protocol, i18n, masks, modules, Sanctum-compatible tokens)"
 
-include = ["/src/**", "/tests/**", "/.agents/saola/*.md", "/.agents/skills/*/SKILL.md", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE"]
+include = ["/src/**", "/tests/**", "/docs/**", "/assets/**", "/.agents/saola/*.md", "/.agents/skills/*/SKILL.md", "/Cargo.toml", "/README.md", "/README.vi.md", "/CHANGELOG.md", "/LICENSE"]
 
 [lib]
 name = "saola_kit"

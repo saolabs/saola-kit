@@ -37,13 +37,32 @@ Rule of thumb: you write `resources/saola/`; a platform's source lives in `platf
 ### `src/` (works today)
 The server: `src/modules/<domain>/`, routes per context, models. It answers every platform with the same JSON envelope (`{data, view?, auth?}`). Never add a second API for mobile; add a context or a DTO instead. See [architecture.md](architecture.md).
 
-### `resources/saola/` (works today for `web`)
-One folder per **context** (`web`, `admin`, `desktop`, `mobile`…), declared in `sao.config.json`. Inside a context: `layouts/`, `views/`, `assets/`.
+### `resources/saola/` (works today)
+One folder per **context** (`web`, `app`, `mobile`, `admin`…), declared in `sao.config.json`. Never dump loose `.css` files at the root of a context or theme: every context supports **all three** canonical modes:
 
-- A view used by several contexts goes in a shared folder (`_views/`, see the shared-views contract) so each context does not copy it. Keep a shared view free of anything that only works in a browser (DOM, `FormData`, `window`); put such a view in `web/`.
-- Add a `desktop/` context only when the desktop UI really differs from web. If it is the same, the desktop app reuses the `web` context and only adds a platform folder.
-- A native mobile context (`mobile/`, **planned**) has its own `layouts/` (a `main.native.sao` overrides the web layout of the same name) and `views/`. A page that `@extends` a layout is resolved at compile time; the compiler falls back to a system layout when no native layout exists. Hand-written native code that a view calls lives next to it as `*.native.swift` / `*.native.kt`.
-- Page links and API calls use `href('<route name>')` only. See [urls-and-auth.md](urls-and-auth.md).
+1. **Direct views (`standalone`)** — default for `mobile`, `ios`, `android`, `app`, `desktop`, `admin`, and single-UI apps:
+   ```text
+   resources/saola/{context}/
+   ├── app/                  # helpers, services, bootstrap.ts
+   ├── assets/css/app.css    # assets (css/, js/, images/, fonts/) — auto-discovered by sao-dist
+   ├── views/                # components/, layouts/, modules/
+   └── lang/                 # (optional) translations
+   ```
+2. **System theme (`theme`)** — built-in local skins switched by config/env (`SAOLA_<CTX>_THEME`):
+   ```text
+   resources/saola/{context}/
+   ├── app/                  # shared context scripts
+   ├── assets/               # shared system assets
+   └── themes/{theme}/       # e.g. default/, paper/
+       ├── app/              # theme scripts (optional)
+       ├── assets/css/app.css
+       ├── views/            # components/, layouts/, modules/
+       └── lang/             # (optional) theme translations
+   ```
+3. **Admin-managed themes (`admin-theme` / `package`)** — themes with `theme.manifest.json` (installed via Composer/npm or `themes/{theme}/`) and switched at runtime in Admin.
+
+- Views shared across contexts live in `_views/` (keep shared and `mobile/` views browser-free: `@useAuth`, `@bind`, `App.*`, no DOM/`FormData`/`window`).
+- See [presentation.md](presentation.md) for how agents choose between Direct views, System theme, and Admin-managed themes, and [urls-and-auth.md](urls-and-auth.md) for `href('<route name>')`.
 
 ### `platforms/` (the Tauri and Electron folders **work today**, created by `saola:add`)
 Each folder is the source of one platform: the project files that platform needs (bundle id, permissions, icons, signing, entry point), plus the code compiled for it in `generated/`.
@@ -54,7 +73,8 @@ platforms/tauri/src-tauri/   `saola:add native`: Cargo.toml, tauri.conf.json, ca
 platforms/electron/main.mjs  `saola:add electron`: the entry point, set as `main` in package.json.
 ```
 
-- One Tauri project serves desktop, iOS and Android (WebView). It loads its own dist from `build/tauri/web` (built by `sao-dist --config sao.dist.app.json --mode app` with `outDir` `build/tauri`; a shell calls the API across origins, so this dist differs from the web one in `apiUrl` and Bearer auth); it has no `generated/` because it runs a build, not compiled source.
+- One Tauri project serves desktop, iOS and Android (WebView), and both `desktop` and `mobile` default to Tauri. By default desktop and mobile share the `app` context (unless configured to reuse `web` or split into `mobile`, `ios`, `android`, etc.). Build the shell dist with `npx sao-dist --app <app>:<target> --mode app` (or `sao-dist --config sao.dist.app.json --mode app`); Tauri loads `build/tauri/<context>` (or `build/<app>/tauri/<context>` in multi-app projects). It has no `generated/` because it runs a built bundle, not compiled native source.
+- **Multi-app projects (`apps` with 2+ products such as `user` and `admin`)**: each app gets its own `platforms/<app>/<engine|target>/` and `build/<app>/<bucket>/` directories and MUST have a unique bundle identifier (`com.acme.app` vs `com.acme.admin`). See [multi-platform-config.md](multi-platform-config.md).
 - The application identifier is chosen once, in the design, and written to `tauri.conf.json` (`identifier`, which `tauri init` leaves as `com.tauri.dev`): changing it after release signs every user out (see [naming.md](naming.md)). Register the keychain commands of `saola-native` in `src/lib.rs` as `saola:add` prints.
 - True-native mobile (SwiftUI, Compose; **planned**) adds `platforms/ios/` and `platforms/android/`; the compiler writes `generated/` in them. Until then, mobile apps are the Tauri project.
 - Web: the compiler's output (client JS/TS, server templates) belongs in `platforms/web/generated/`. Today it is written to `.generated/` and `sao.config.json` `paths` (`compiled`, `bladeView`, `public`) controls the location; moving it is a config change.

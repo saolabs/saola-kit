@@ -1,6 +1,60 @@
 # saola-kit
 
-Core Saola toolkit for **Laravel for Rust** (`laravel-rust`), providing the Saola-specific conventions and contracts on top of Laravel's native routing, database, auth, and view primitives.
+**English** | [Tiếng Việt](README.vi.md)
+
+Core Saola toolkit for **Laravel for Rust** (`laravel-rust`), providing Saola conventions, multi-platform configuration & build tooling, auth tokens, SSR/CSR page contracts, and i18n on top of Laravel's native routing, database, auth, and view primitives.
+
+## Documentation
+
+- **English (Primary)**
+  - [Getting Started Without AI Agents](docs/getting-started.md) — End-to-end guide from `laravel new` to signed release installers (`.dmg`, `.msi`, `.exe`, `.deb`, `.AppImage`, `.rpm`, `.apk`, `.ipa`)
+  - [CLI & Multi-Platform Reference](docs/cli-and-multi-platform.md) — Every `saola:*` command, flag, preset, environment variable, and `build/` output layout
+- **Tiếng Việt**
+  - [Hướng dẫn từng bước (không cần AI agent)](docs/vi/getting-started.md) — Quy trình hoàn chỉnh từ lúc khởi tạo dự án đến khi đóng gói bộ cài đa nền tảng
+  - [Tham chiếu CLI & cấu hình đa nền tảng](docs/vi/cli-and-multi-platform.md) — Đầy đủ lệnh `saola:*`, cờ, preset, biến môi trường và cấu trúc thư mục `build/`
+  - [Đặc tả ngôn ngữ Saola dùng chung](docs/ngon-ngu-saola-dung-chung.md)
+
+## Quick Start (Multi-Platform App)
+
+Build Web, Desktop (Tauri/Electron), and Native Mobile (SwiftUI iOS/macOS & Jetpack Compose Android) using CLI commands alone — no manual `sao.config.json` authoring required:
+
+```sh
+# 1. Create a Laravel for Rust project and add saola-kit
+laravel new my-app --rust
+cd my-app
+cargo add saola-kit --features page,tokens,database-sqlite
+
+# 2. Initialize multi-platform config (default | unified | split-mobile | per-platform | multi-app)
+cargo run -- saola:config:init --preset split-mobile \
+  --name "My App" --id com.example.myapp \
+  --api-url '${SAOLA_DIST_API_URL:-http://127.0.0.1:8000}'
+
+# 3. Install web/desktop packages and scaffold missing platform configs (non-destructive)
+cargo run -- saola:add web native
+cargo run -- saola:platform:init
+
+# 4. Build every configured target compatible with the current OS (or pass desktop / ios / android / web)
+cargo run -- saola:build all --release
+
+# 5. Generate cross-OS GitHub Actions release workflow (macOS, Windows, Linux, Android)
+cargo run -- saola:ci:init
+```
+
+## CLI Commands
+
+| Command | Purpose |
+| --- | --- |
+| `saola:agents` | Install coding-agent guides under `.agents/saola/` and update `AGENTS.md` |
+| `saola:config:init` | Initialize or reset `sao.config.json` from a preset topology |
+| `saola:context:add` | Add/update a UI context (`standalone`, `theme`, `admin-theme`) + `--mkdir` |
+| `saola:app:add` | Add a deliverable app (e.g. `user`, `admin`) with its own bundle ID and targets |
+| `saola:app:target` | Override context, engine (`tauri`/`electron`/`swiftui`/`compose`/`ssr`/`spa`), or paths per target |
+| `saola:config:show` | Print resolved target table (`--json` supported) |
+| `saola:add` | Install libraries and platform shells for `web`, `electron`, `native`, `ios`, `android` |
+| `saola:platform:init` | Create missing `platforms/*` configs (`Info.plist`, Gradle, `AndroidManifest.xml`, etc.) without overwriting edits |
+| `saola:export-dist` | Export compiled routes and links to `storage/saola/dist-runtime.json` |
+| `saola:build` | Export runtime, compile views, and package bundles/installers (`all`, `desktop`, `ios`, `android`, `web`) |
+| `saola:ci:init` | Generate `.github/workflows/saola-release.yml` for macOS, Windows, and Linux |
 
 ## Install the project guides
 

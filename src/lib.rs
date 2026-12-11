@@ -1,5 +1,7 @@
 mod add;
 mod agents;
+mod config_cmd;
+pub mod platform;
 #[cfg(feature = "context")]
 pub mod context;
 #[cfg(feature = "envelope")]
