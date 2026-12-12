@@ -177,7 +177,7 @@ cargo run -- saola:agents [--dir .agents/saola] [--force] [--dry-run]
 | --- | --- | --- |
 | `SAOLA_DIST_API_URL` | `sao.config.json`, `sao-dist` | Overrides the `api` origin baked into standalone desktop/mobile bundles |
 | `SAOLA_COMPILER` | `saola:build` | Explicit path to `rust-saoc` compiler binary |
-| `SAOLA_NATIVE_DIR` | `saola:platform:init`, `saola:build` | Path to local `saola-native` (`swift/` + `kotlin/saolakit/`) |
+| `SAOLA_NATIVE_DIR` | `saola:platform:init`, `saola:build` | Path to local `saola-native` (`swift/`, `kotlin/saolakit/` and the desktop crate) |
 | `SAOLA_SWIFT_CACHE` | `saola:build` | Custom directory for compiled Swift `SaolaKit` intermediates |
 | `SAOLA_SWIFT_MODULE_CACHE` | `saola:build` | Custom Swift Clang/Swift module cache path |
 | `SAOLA_SIGN_IDENTITY` | `saola:build` (SwiftUI) | Apple code-signing identity (defaults to ad-hoc `-`) |

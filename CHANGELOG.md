@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.10
+- (platform) The `native` desktop shell uses the runtime that now ships in `saola-native` 0.3 (feature `desktop`) instead of the separate `saolakit` crate, renamed to `saolakit` in the shell so generated code is unchanged. The login now survives a restart. Linux also needs `libdbus-1-dev` to build. An existing `platforms/desktop-native/Cargo.toml` is left as it is: change its `saolakit` line by hand.
+
 ## 0.4.9
 - (platform) The `native` desktop shell depends on `saolakit` 0.1 from crates.io, so no `saola-native` checkout is needed. Set `SAOLA_NATIVE_DIR` to scaffold against a local checkout instead. An existing `platforms/desktop-native/Cargo.toml` is left as it is.
 
