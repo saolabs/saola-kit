@@ -48,7 +48,7 @@ cargo run -- saola:ci:init
 | `saola:config:init` | Initialize or reset `sao.config.json` from a preset topology |
 | `saola:context:add` | Add/update a UI context (`standalone`, `theme`, `admin-theme`) + `--mkdir` |
 | `saola:app:add` | Add a deliverable app (e.g. `user`, `admin`) with its own bundle ID and targets |
-| `saola:app:target` | Override context, engine (`tauri`/`electron`/`swiftui`/`compose`/`ssr`/`spa`), or paths per target |
+| `saola:app:target` | Override context, engine (`tauri`/`electron`/`swiftui`/`compose`/`native`/`ssr`/`spa`), or paths per target |
 | `saola:config:show` | Print resolved target table (`--json` supported) |
 | `saola:add` | Install libraries and platform shells for `web`, `electron`, `native`, `ios`, `android` |
 | `saola:platform:init` | Create missing `platforms/*` configs (`Info.plist`, Gradle, `AndroidManifest.xml`, etc.) without overwriting edits |

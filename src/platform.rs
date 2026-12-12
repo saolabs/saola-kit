@@ -844,6 +844,28 @@ pub fn scaffold_target(
             write_if_missing(root, &main_rel, &electron_main_source(&dist_rel), force, dry_run, &mut report)
                 .map_err(io)?;
         }
+        "native" => {
+            let manifest = format!("{plat}/Cargo.toml");
+            if root.join(&manifest).exists() && !force {
+                report.existing.push(manifest);
+            } else {
+                let kit = find_saola_native_dir(root)
+                    .map(|p| p.join("rust"))
+                    .filter(|p| p.join("Cargo.toml").is_file())
+                    .ok_or("`saola-native/rust` not found; set SAOLA_NATIVE_DIR to a saola-native checkout.")?;
+                // cả hai phía tuyệt đối để đường dẫn tương đối không phụ thuộc thư mục đang đứng
+                let kit_rel = relative_path(
+                    &std::path::absolute(root.join(plat)).map_err(io)?,
+                    &std::path::absolute(kit).map_err(io)?,
+                );
+                write_if_missing(root, &manifest, &native_cargo_toml(&target.name, &kit_rel), force, dry_run, &mut report)
+                    .map_err(io)?;
+            }
+            write_if_missing(root, &format!("{plat}/.gitignore"), "/target\n", force, dry_run, &mut report)
+                .map_err(io)?;
+            write_if_missing(root, &format!("{plat}/src/main.rs"), NATIVE_MAIN_RS, force, dry_run, &mut report)
+                .map_err(io)?;
+        }
         "tauri" => {
             let conf_rel = format!("{plat}/src-tauri/tauri.conf.json");
             if root.join(&conf_rel).exists() {
@@ -858,6 +880,72 @@ pub fn scaffold_target(
     }
 
     Ok(report)
+}
+
+const NATIVE_MAIN_RS: &str = r#"// Toàn bộ màn hình ở `generated/` do `saola:build` sinh từ `.sao` + CSS. Không viết UI ở đây.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+#[path = "../generated/mod.rs"]
+mod generated;
+
+fn main() {
+    saolakit::run(generated::APP);
+}
+"#;
+
+fn native_cargo_toml(app_name: &str, saolakit_rel: &str) -> String {
+    let slug: String = app_name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+        .collect();
+    let slug = slug.split('-').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-");
+    let slug = if slug.starts_with(|c: char| c.is_ascii_alphabetic()) { slug } else { format!("app-{slug}") };
+    format!(
+        "[package]\nname = \"{slug}-desktop\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n\
+         [dependencies]\nsaolakit = {{ path = \"{saolakit_rel}\" }}\n\n[workspace]\n"
+    )
+}
+
+/// `cargo build` vỏ app desktop rồi chép binary vào `build/desktop-native/`.
+fn build_native_app(
+    root: &Path,
+    config: &Value,
+    target: &ResolvedTarget,
+    release: bool,
+    console: &mut Console,
+) -> laravel::Result<PathBuf> {
+    let manifest = root.join(&target.platform_dir).join("Cargo.toml");
+    let manifest_arg = manifest.to_string_lossy().into_owned();
+    // workspace cha có thể đổi target-dir, nên hỏi cargo thay vì đoán
+    let meta = run_capture(
+        "cargo",
+        &["metadata", "--format-version=1", "--no-deps", "--manifest-path", &manifest_arg],
+        "cargo metadata",
+    )?;
+    let meta: Value = serde_json::from_str(&meta).map_err(|e| laravel::Error::msg(format!("cargo metadata: {e}")))?;
+    let (Some(target_dir), Some(name)) = (meta["target_directory"].as_str(), meta["packages"][0]["name"].as_str()) else {
+        return Err(laravel::Error::msg(format!("`{manifest_arg}` is not a Cargo package")));
+    };
+
+    let mut cmd = Command::new("cargo");
+    cmd.args(["build", "--manifest-path", &manifest_arg]);
+    if release {
+        cmd.arg("--release");
+    }
+    if !target.api_url.is_empty() {
+        cmd.env("SAOLA_BUILD_API_URL", &target.api_url);
+    }
+    console.step(format!("cargo build in {}", target.platform_dir));
+    run_checked(&mut cmd, "cargo build (desktop native; Linux/macOS need GTK 4 and libadwaita)")?;
+
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let built = Path::new(target_dir).join(if release { "release" } else { "debug" }).join(&file);
+    let out_dir = root.join(app_output_bucket(config, target, "desktop-native"));
+    let out = out_dir.join(&file);
+    fs::create_dir_all(&out_dir)
+        .and_then(|()| fs::copy(&built, &out))
+        .map_err(|e| laravel::Error::msg(format!("copy `{}`: {e}", built.display())))?;
+    Ok(out)
 }
 
 fn app_output_bucket(config: &Value, target: &ResolvedTarget, leaf: &str) -> String {
@@ -1032,6 +1120,7 @@ fn run_rust_saoc_native(
     package_opt: Option<&str>,
     console: &mut Console,
 ) -> laravel::Result<()> {
+    // `package_opt`: package Kotlin, hoặc app id của app desktop native.
     let compiler = find_compiler(root).ok_or_else(|| {
         laravel::Error::msg("`rust-saoc` not found (install `saola-compiler` or set SAOLA_COMPILER).")
     })?;
@@ -1039,6 +1128,7 @@ fn run_rust_saoc_native(
     let out_dir = Path::new(&target.platform_dir).join("generated");
     let emit = match target.engine.as_str() {
         "compose" => "compose",
+        "native" => "rust",
         _ => "swiftui",
     };
 
@@ -1055,6 +1145,9 @@ fn run_rust_saoc_native(
     }
     if let Some(pkg) = package_opt {
         cmd.arg(format!("--package={pkg}"));
+    }
+    if emit == "rust" {
+        cmd.arg(format!("--title={}", target.name));
     }
     console.step(format!(
         "rust-saoc native-build {} -> {} ({emit})",
@@ -1622,6 +1715,17 @@ pub fn host_can_build(engine: &str, os: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// App desktop native không biên dịch chéo: WinUI cần Windows, `linux` cần Linux.
+/// `macos` và `desktop` build bằng máy hiện tại.
+fn native_host(target: &str, os: &str) -> Result<(), String> {
+    match target {
+        "linux" | "windows" | "macos" if target != os => {
+            Err(format!("Native `{target}` apps build on {target} only (use --codegen-only to just generate)"))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Render a cross-OS GitHub Actions release workflow (`.github/workflows/saola-release.yml`)
 /// for every configured Tauri, Compose, and SwiftUI target.
 pub fn render_ci_release_workflow(cfg: &Value) -> String {
@@ -1817,7 +1921,11 @@ async fn saola_build(
 
     for target in &targets {
         let app_spec = format!("{}:{}", target.app, target.target);
-        if let Err(reason) = host_can_build(&target.engine, std::env::consts::OS) {
+        let os = std::env::consts::OS;
+        let checked = host_can_build(&target.engine, os).and_then(|()| {
+            if codegen_only || target.engine != "native" { Ok(()) } else { native_host(&target.target, os) }
+        });
+        if let Err(reason) = checked {
             if multi {
                 console.warn(format!("Skipping `{app_spec}`: {reason}"));
                 skipped.push((app_spec, reason));
@@ -1876,6 +1984,15 @@ async fn saola_build(
                         let built_ipa = package_ios_ipa(&app_path, &ipa_path, console)?;
                         artifacts.push(built_ipa.to_string_lossy().into_owned());
                     }
+                }
+            }
+            "native" => {
+                run_rust_saoc_native(root, &cfg, target, &runtime_path, Some(&target.id), console)?;
+                if codegen_only {
+                    artifacts.push(format!("{}/generated", target.platform_dir));
+                } else {
+                    let bin = build_native_app(root, &cfg, target, release, console)?;
+                    artifacts.push(bin.to_string_lossy().into_owned());
                 }
             }
             "compose" => {
@@ -2029,6 +2146,21 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn desktop_native_target_resolves_and_scaffolds() {
+        let mut cfg = init_config(json!({}), "default", Some("Saola Todo"), Some("org.saolabs.example.todo"), None, false).unwrap();
+        cfg["apps"]["main"]["targets"]["linux"] = json!({ "engine": "native" });
+        let target = resolve_target_shorthand(&cfg, "linux").unwrap();
+        assert_eq!(target.platform_dir, "platforms/desktop-native");
+        assert_eq!(target.out_dir, "platforms/desktop-native/generated");
+        assert!(native_cargo_toml("Saola Todo", "../kit").contains("name = \"saola-todo-desktop\""));
+        assert!(native_host("linux", "macos").is_err());
+        assert!(native_host("desktop", "macos").is_ok());
+
+        cfg["apps"]["main"]["targets"]["ios"] = json!({ "engine": "native" });
+        assert!(resolve_target_shorthand(&cfg, "ios").is_err());
     }
 
     #[test]

@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 
 pub const PRESETS: &[&str] = &["default", "unified", "split-mobile", "per-platform", "multi-app"];
 pub const KNOWN_TARGETS: &[&str] = &["web", "desktop", "macos", "windows", "linux", "mobile", "ios", "android"];
-pub const KNOWN_ENGINES: &[&str] = &["ssr", "spa", "tauri", "electron", "swiftui", "compose"];
+pub const KNOWN_ENGINES: &[&str] = &["ssr", "spa", "tauri", "electron", "swiftui", "compose", "native"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ResolvedAuth {
@@ -124,6 +124,11 @@ fn default_folders(config: &Value, app_name: &str, multi_app: bool, target: &str
             (dir.clone(), format!("{dir}/generated"))
         }
         "electron" => (format!("{prefix_plat}/electron"), format!("{prefix_build}/electron")),
+        // Như SwiftUI/Compose: outDir là mã sinh ra, binary ở `build/desktop-native/`.
+        "native" => {
+            let dir = format!("{prefix_plat}/desktop-native");
+            (dir.clone(), format!("{dir}/generated"))
+        }
         "tauri" => (format!("{prefix_plat}/tauri"), format!("{prefix_build}/tauri")),
         _ if target == "web" => (
             format!("{platforms_root}/web"),
@@ -274,6 +279,9 @@ pub fn resolve_target(config: &Value, app_name: &str, target: &str) -> Result<Op
 
     if !KNOWN_ENGINES.contains(&engine) {
         return Err(format!("{app_name}:{target} uses unknown engine `{engine}`"));
+    }
+    if engine == "native" && group != "desktop" {
+        return Err(format!("{app_name}:{target}: engine `native` is for desktop targets (use swiftui or compose on mobile)"));
     }
 
     let (default_plat, default_out) = default_folders(config, app_name, multi_app, target, engine);
@@ -1115,7 +1123,7 @@ async fn app_add(
     /// Android target context override.
     #[arg(long)]
     android: Option<String>,
-    /// Desktop engine override (tauri or electron).
+    /// Desktop engine override (tauri, electron or native).
     #[arg(long)]
     desktop_engine: Option<String>,
     /// Mobile engine override (tauri, swiftui, compose).

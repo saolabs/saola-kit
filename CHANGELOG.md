@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- (platform) New desktop engine `native` (GTK 4 on Linux, WinUI 3 on Windows, no WebView): set `"engine": "native"` on the `desktop`, `linux`, `windows` or `macos` target. `saola:build` compiles `.sao` and CSS with `rust-saoc --emit=rust` into `platforms/desktop-native/generated`, runs `cargo build` and copies the binary to `build/desktop-native/`. Needs `saola-native/rust` (`SAOLA_NATIVE_DIR`) and a compiler that knows `--emit=rust`. Prototype: only a subset of `.sao` compiles, no installers, no cross-compiling.
+
 ## 0.4.6
 - (agents) `presentation.md` documents the Rust compiler's declaration forms: `@use(path as Name)` for child views, `@import({ a } from '…')` for JS/TS imports, optional parentheses on top-level declarations, `@var` as an alias of `@vars`, the advisory `@viewtype page|layout|component` and `@extends` without parentheses. Guides only; no code change. Projects that installed earlier guides must move `.agents/saola` aside and rerun `saola:agents`.
 
