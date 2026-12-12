@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.9
+- (platform) The `native` desktop shell depends on `saolakit` 0.1 from crates.io, so no `saola-native` checkout is needed. Set `SAOLA_NATIVE_DIR` to scaffold against a local checkout instead. An existing `platforms/desktop-native/Cargo.toml` is left as it is.
+
 ## 0.4.8
 - (platform) New desktop engine `native` (GTK 4 on Linux, WinUI 3 on Windows, no WebView): set `"engine": "native"` on the `desktop`, `linux`, `windows` or `macos` target. `saola:build` compiles `.sao` and CSS with `rust-saoc --emit=rust` into `platforms/desktop-native/generated`, runs `cargo build` and copies the binary to `build/desktop-native/`. Needs `saola-native/rust` (`SAOLA_NATIVE_DIR`) and `saola-compiler` 0.0.7 or later. Prototype: only a subset of `.sao` compiles, no installers, no cross-compiling.
 

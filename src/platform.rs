@@ -849,16 +849,19 @@ pub fn scaffold_target(
             if root.join(&manifest).exists() && !force {
                 report.existing.push(manifest);
             } else {
-                let kit = find_saola_native_dir(root)
-                    .map(|p| p.join("rust"))
-                    .filter(|p| p.join("Cargo.toml").is_file())
-                    .ok_or("`saola-native/rust` not found; set SAOLA_NATIVE_DIR to a saola-native checkout.")?;
-                // cả hai phía tuyệt đối để đường dẫn tương đối không phụ thuộc thư mục đang đứng
-                let kit_rel = relative_path(
-                    &std::path::absolute(root.join(plat)).map_err(io)?,
-                    &std::path::absolute(kit).map_err(io)?,
-                );
-                write_if_missing(root, &manifest, &native_cargo_toml(&target.name, &kit_rel), force, dry_run, &mut report)
+                // crates.io mặc định; SAOLA_NATIVE_DIR để phát triển saolakit tại chỗ
+                let dependency = match std::env::var_os("SAOLA_NATIVE_DIR") {
+                    // cả hai phía tuyệt đối để đường dẫn tương đối không phụ thuộc thư mục đang đứng
+                    Some(dir) => {
+                        let kit = relative_path(
+                            &std::path::absolute(root.join(plat)).map_err(io)?,
+                            &std::path::absolute(Path::new(&dir).join("rust")).map_err(io)?,
+                        );
+                        format!("{{ path = \"{kit}\" }}")
+                    }
+                    None => "\"0.1\"".to_owned(),
+                };
+                write_if_missing(root, &manifest, &native_cargo_toml(&target.name, &dependency), force, dry_run, &mut report)
                     .map_err(io)?;
             }
             write_if_missing(root, &format!("{plat}/.gitignore"), "/target\n", force, dry_run, &mut report)
@@ -893,7 +896,7 @@ fn main() {
 }
 "#;
 
-fn native_cargo_toml(app_name: &str, saolakit_rel: &str) -> String {
+fn native_cargo_toml(app_name: &str, saolakit: &str) -> String {
     let slug: String = app_name
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
@@ -902,7 +905,7 @@ fn native_cargo_toml(app_name: &str, saolakit_rel: &str) -> String {
     let slug = if slug.starts_with(|c: char| c.is_ascii_alphabetic()) { slug } else { format!("app-{slug}") };
     format!(
         "[package]\nname = \"{slug}-desktop\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n\
-         [dependencies]\nsaolakit = {{ path = \"{saolakit_rel}\" }}\n\n[workspace]\n"
+         [dependencies]\nsaolakit = {saolakit}\n\n[workspace]\n"
     )
 }
 
@@ -2155,7 +2158,8 @@ mod tests {
         let target = resolve_target_shorthand(&cfg, "linux").unwrap();
         assert_eq!(target.platform_dir, "platforms/desktop-native");
         assert_eq!(target.out_dir, "platforms/desktop-native/generated");
-        assert!(native_cargo_toml("Saola Todo", "../kit").contains("name = \"saola-todo-desktop\""));
+        let manifest = native_cargo_toml("Saola Todo", "\"0.1\"");
+        assert!(manifest.contains("name = \"saola-todo-desktop\"") && manifest.contains("saolakit = \"0.1\"\n"));
         assert!(native_host("linux", "macos").is_err());
         assert!(native_host("desktop", "macos").is_ok());
 
