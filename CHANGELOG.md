@@ -1,7 +1,7 @@
 # Changelog
 
-## Unreleased
-- (platform) New desktop engine `native` (GTK 4 on Linux, WinUI 3 on Windows, no WebView): set `"engine": "native"` on the `desktop`, `linux`, `windows` or `macos` target. `saola:build` compiles `.sao` and CSS with `rust-saoc --emit=rust` into `platforms/desktop-native/generated`, runs `cargo build` and copies the binary to `build/desktop-native/`. Needs `saola-native/rust` (`SAOLA_NATIVE_DIR`) and a compiler that knows `--emit=rust`. Prototype: only a subset of `.sao` compiles, no installers, no cross-compiling.
+## 0.4.8
+- (platform) New desktop engine `native` (GTK 4 on Linux, WinUI 3 on Windows, no WebView): set `"engine": "native"` on the `desktop`, `linux`, `windows` or `macos` target. `saola:build` compiles `.sao` and CSS with `rust-saoc --emit=rust` into `platforms/desktop-native/generated`, runs `cargo build` and copies the binary to `build/desktop-native/`. Needs `saola-native/rust` (`SAOLA_NATIVE_DIR`) and `saola-compiler` 0.0.7 or later. Prototype: only a subset of `.sao` compiles, no installers, no cross-compiling.
 
 ## 0.4.7
 - (platform) `rust-saoc` is also found in a shared `.cargo-target` one or two levels above the project (a parent `.cargo/config.toml` that sets `target-dir`).
