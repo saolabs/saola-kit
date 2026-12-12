@@ -228,6 +228,10 @@ pub fn find_compiler(root: &Path) -> Option<PathBuf> {
         }
     }
     let mut local: Vec<(std::time::SystemTime, PathBuf)> = [
+        "../.cargo-target/release/rust-saoc",
+        "../.cargo-target/debug/rust-saoc",
+        "../../.cargo-target/release/rust-saoc",
+        "../../.cargo-target/debug/rust-saoc",
         "../saola-compiler/target/release/rust-saoc",
         "../saola-compiler/target/debug/rust-saoc",
         "../../saola-compiler/target/release/rust-saoc",
@@ -273,11 +277,7 @@ const ANDROID_IC_LAUNCHER_XML: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 
 const ANDROID_IC_LAUNCHER_BG_XML: &str = r##"<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient
-        android:angle="315"
-        android:startColor="#166CE4"
-        android:endColor="#03358F"
-        android:type="linear" />
+    <solid android:color="#FFFFFF" />
 </shape>
 "##;
 
