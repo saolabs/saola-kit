@@ -1,0 +1,17 @@
+{#- `_system.app`: the document every Saola page ends in. Written by `saola:install`; this file is yours. -#}
+<!doctype html>
+<html lang="{{ saola_locale | default('en') }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block section__meta_title %}{{ saola_title | default("App", true) }}{% endblock %}</title>
+  <link rel="stylesheet" href="/saola/{{ saola_context }}/{{ saola_context }}.css">
+  <script type="module" src="/saola/{{ saola_context }}/{{ saola_context }}.js"></script>
+</head>
+<body>
+  {%- set page_body %}{% block page %}{% endblock %}{% endset %}
+  <div id="app-root" data-server-rendered="{{ 'true' if page_body else 'false' }}">{{ page_body }}</div>
+  <script>window.APP_CONFIGS = {{ saola_boot_json | safe }};</script>
+  {% if saola_ssr_boot_json %}<script type="application/json" data-ref="saola-ssr">{{ saola_ssr_boot_json | safe }}</script>{% endif %}
+</body>
+</html>

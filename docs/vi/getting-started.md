@@ -12,55 +12,35 @@ Tài liệu này hướng dẫn từng bước từ lúc khởi tạo một dự
 - **Desktop (Tauri)**: bộ công cụ WebView của hệ điều hành (Xcode Command Line Tools trên macOS; WebKitGTK + `build-essential` trên Linux; WebView2 + MSVC Build Tools trên Windows).
 - **Apple Native (iOS & macOS SwiftUI)**: máy macOS đã cài Xcode.
 - **Android Native (Jetpack Compose)**: JDK 21 và Android SDK (`ANDROID_HOME`, hoặc cài tại `~/Library/Android/sdk` / `~/Android/Sdk`).
-- **Thư viện `saola-native` cục bộ** *(khi chưa phát hành lên registry)*: đặt thư mục `saola-native` cạnh thư mục dự án (`../saola-native`) hoặc export `SAOLA_NATIVE_DIR=/đường/dẫn/tới/saola-native`.
+- **`saola-native` cho iOS/Android**: mã Swift và Kotlin không nằm trong crate, nên clone cạnh thư mục dự án (`git clone https://github.com/saolabs/saola-native.git ../saola-native`) hoặc export `SAOLA_NATIVE_DIR=/đường/dẫn/tới/saola-native`.
 
 ---
 
-## Bước 1: Tạo dự án & gắn `SaolaServiceProvider`
+## Bước 1: Tạo dự án & dựng màn hình đầu tiên
 
 ```sh
 laravel new my-app --rust
 cd my-app
-cargo add saola-kit --features page,tokens,database-sqlite
+cargo add saola-kit --features page,tokens
 ```
 
-Đăng ký các context (`web`, `app`, `mobile`, `api`) và các module trong `src/app.rs`:
+Thêm provider trần vào `src/app.rs`, ngay sau `Application::configure()`:
 
 ```rust
-use laravel::{Application, foundation::ApplicationBuilder};
-use saola_kit::SaolaServiceProvider;
-use saola_kit::context::{ContextSpec, ContextTarget};
-
-pub fn configure() -> ApplicationBuilder {
-    Application::configure()
-        .with_providers(|providers| {
-            providers.add(
-                SaolaServiceProvider::new()
-                    .with_context(ContextSpec::new("web").with_target(ContextTarget::WebHydrate))
-                    .with_context(
-                        ContextSpec::new("app")
-                            .with_prefix("/app")
-                            .with_target(ContextTarget::WebHydrate),
-                    )
-                    .with_context(
-                        ContextSpec::new("mobile")
-                            .with_prefix("/mobile")
-                            .with_target(ContextTarget::WebHydrate),
-                    )
-                    .with_context(
-                        ContextSpec::new("api")
-                            .with_prefix("/api")
-                            .with_target(ContextTarget::Api),
-                    )
-                    .with_module(Auth)
-                    .with_module(Todos)
-                    .with_minijinja_helpers(),
-            );
-        })
-}
+.with_providers(|providers| {
+    providers.add(saola_kit::SaolaServiceProvider::new());
+})
 ```
 
-> Khai báo đầy đủ mọi context giao diện (`web`, `app`, `mobile`, `admin`…) trong `SaolaServiceProvider` để `saola:export-dist` và `saola:build` xuất tự động toàn bộ bảng route và link.
+Rồi để `saola:install` làm phần còn lại:
+
+```sh
+cargo run -- saola:install
+```
+
+Lệnh này tạo `src/saola.rs` (các context `web`, `app`, `mobile`, `api` và route `/`), một màn hình `.sao` và `app.css` cho mỗi context, tệp vỏ `resources/views/_system/app.html`, rồi bỏ route chào mừng của skeleton trên `/`. Nó không ghi đè tệp đã có. Trang web phải bọc trong `@pageStart … @pageEnd` để nằm trong tệp vỏ.
+
+Phiên đăng nhập của skeleton nằm trong database: bật Postgres, đặt `DATABASE_URL` trong `.env` (ví dụ `postgres://postgres:matkhau@127.0.0.1:5432/laravel?sslmode=disable`), rồi `cargo run -- migrate`.
 
 ---
 
@@ -182,7 +162,8 @@ cargo run -- saola:platform:init
 ## Bước 6: Phát triển & kiểm thử cục bộ
 
 ```sh
-# 1. Chạy server backend + Web SSR
+# 1. Build web (template SSR + public/saola/web), rồi chạy server
+cargo run -- saola:build web
 cargo run -- serve
 
 # 2. Chạy Desktop Tauri chế độ dev (hot reload)

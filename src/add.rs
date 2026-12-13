@@ -104,8 +104,13 @@ pub fn plan(targets: &[&str], app: &str) -> Vec<Step> {
                         .skip_if_in("package.json", "\"@saolabs/client\""),
                 );
                 steps.push(
-                    Step::new(".", "npm", &["install", "-D", "@saolabs/builder", "vite@^7"], "sao-dist and the Vite build (Vite 7 is the tested major)")
+                    Step::new(".", "npm", &["install", "-D", "@saolabs/builder@^1.13"], "sao-web and sao-dist builds")
                         .skip_if_in("package.json", "\"@saolabs/builder\""),
+                );
+                // A project that already pins Vite (the Laravel for Rust skeleton overrides it) keeps its own.
+                steps.push(
+                    Step::new(".", "npm", &["install", "-D", "vite@^7"], "Vite, for the dist build")
+                        .skip_if_in("package.json", "\"vite\":"),
                 );
             }
             "electron" => {
@@ -165,7 +170,7 @@ pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
     let mut notes = Vec::new();
     if targets.contains(&"native") {
         notes.push("native: set `identifier` in platforms/tauri/src-tauri/tauri.conf.json to the app identifier from the design; it is permanent (changing it after release signs every user out)");
-        notes.push("native: register the keychain commands in platforms/tauri/src-tauri/src/lib.rs: .invoke_handler(tauri::generate_handler![saola_native::secure_get, saola_native::secure_set, saola_native::secure_delete])");
+        notes.push("native: platforms/tauri/src-tauri/src/lib.rs must register saola_native::{secure_get, secure_set, secure_delete}; saola:add does it unless the file already has its own invoke_handler");
         notes.push("native: desktop and mobile default to Tauri; initialize `sao.config.json` with `cargo run -- saola:config:init` (or `saola:app:add`), build the dist with `npx sao-dist --app main:desktop --mode app`, then `tauri build` in platforms/tauri");
     }
     if targets.contains(&"ios") {
@@ -181,15 +186,35 @@ pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
 }
 
 fn already_done(root: &Path, step: &Step) -> bool {
-    if let Some(name) = step.binary
-        && Command::new(name).arg("--help").output().is_ok()
-    {
-        return true;
+    if let Some(name) = step.binary {
+        // an outdated `rust-saoc` on PATH would pass a plain "is it there" check and fail at build time
+        let ready = if name == "rust-saoc" {
+            crate::platform::find_compiler(root).is_some()
+        } else {
+            Command::new(name).arg("--help").output().is_ok()
+        };
+        if ready {
+            return true;
+        }
     }
     match &step.present {
         Some((file, needle)) => std::fs::read_to_string(root.join(step.dir).join(file)).is_ok_and(|text| text.contains(needle.as_str())),
         None => false,
     }
+}
+
+/// `lib.rs` from `tauri init` with the keychain commands registered; `None` if it already has its own
+/// `invoke_handler` or no builder to attach to (then it is the project's to edit).
+fn register_keychain(lib_rs: &str) -> Option<String> {
+    const BUILDER: &str = "tauri::Builder::default()";
+    if lib_rs.contains("invoke_handler") || !lib_rs.contains(BUILDER) {
+        return None;
+    }
+    Some(lib_rs.replacen(
+        BUILDER,
+        "tauri::Builder::default()\n    .invoke_handler(tauri::generate_handler![saola_native::secure_get, saola_native::secure_set, saola_native::secure_delete])",
+        1,
+    ))
 }
 
 /// The package name from `Cargo.toml`, used as the Tauri app and window name.
@@ -289,6 +314,16 @@ async fn add(
             Ok(status) if status.success() => {}
             Ok(status) => failed.push(format!("{} ({status})", step.command_line())),
             Err(error) => failed.push(format!("{} ({error})", step.command_line())),
+        }
+    }
+
+    if wanted.contains(&"native") && !dry_run {
+        let lib = root.join(TAURI_CRATE).join("src/lib.rs");
+        if let Some(source) = std::fs::read_to_string(&lib).ok().and_then(|s| register_keychain(&s)) {
+            match std::fs::write(&lib, source) {
+                Ok(()) => console.step(format!("Registered the keychain commands in {TAURI_CRATE}/src/lib.rs")),
+                Err(e) => failed.push(format!("write {TAURI_CRATE}/src/lib.rs ({e})")),
+            }
         }
     }
 
@@ -394,7 +429,8 @@ mod tests {
         assert!(lines.iter().any(|l| l == "cargo add saola-kit --features page"));
         assert!(lines.iter().any(|l| l == "cargo install saola-compiler"));
         assert!(lines.iter().any(|l| l == "npm install @saolabs/client"));
-        assert!(lines.iter().any(|l| l == "npm install -D @saolabs/builder vite@^7"));
+        assert!(lines.iter().any(|l| l == "npm install -D @saolabs/builder@^1.13"));
+        assert!(lines.iter().any(|l| l == "npm install -D vite@^7"));
     }
 
     #[test]
@@ -429,6 +465,14 @@ mod tests {
     }
 
     #[test]
+    fn keychain_commands_are_registered_once() {
+        let fresh = "pub fn run() {\n  tauri::Builder::default()\n    .setup(|_| Ok(()))\n}\n";
+        let patched = register_keychain(fresh).unwrap();
+        assert!(patched.contains("saola_native::secure_get") && patched.contains(".setup("));
+        assert!(register_keychain(&patched).is_none());
+    }
+
+    #[test]
     fn app_name_comes_from_cargo_toml() {
         let dir = std::env::temp_dir().join(format!("saola-add-name-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -444,7 +488,7 @@ mod tests {
         std::fs::write(dir.join("package.json"), r#"{"name":"x","dependencies":{"@saolabs/client":"1"}}"#).unwrap();
         let steps = plan(&["web"], "demo");
         let client = steps.iter().find(|s| s.args.contains(&"@saolabs/client".to_string())).unwrap();
-        let builder = steps.iter().find(|s| s.args.contains(&"@saolabs/builder".to_string())).unwrap();
+        let builder = steps.iter().find(|s| s.args.contains(&"@saolabs/builder@^1.13".to_string())).unwrap();
         assert!(already_done(&dir, client));
         assert!(!already_done(&dir, builder));
         std::fs::remove_dir_all(dir).ok();

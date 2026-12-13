@@ -969,6 +969,23 @@ fn app_output_bucket(config: &Value, target: &ResolvedTarget, leaf: &str) -> Str
     }
 }
 
+fn sao_dist(root: &Path, app_spec: &str, mode: &str, config: &str, console: &mut Console) -> laravel::Result<()> {
+    npx_saola(root, &["sao-dist", "--app", app_spec, "--mode", mode, "--config", config], console)
+}
+
+/// Runs an `@saolabs/builder` command with the `rust-saoc` found here, so a Rust app needs neither PHP nor SAOLA_COMPILER.
+fn npx_saola(root: &Path, args: &[&str], console: &mut Console) -> laravel::Result<()> {
+    console.step(format!("npx {}", args.join(" ")));
+    let mut cmd = Command::new("npx");
+    cmd.current_dir(root).args(args);
+    if let Some(compiler) = find_compiler(root) {
+        // the child runs in `root`: a path found relative to it must not be resolved twice
+        let compiler = if compiler.components().count() > 1 { std::path::absolute(&compiler).unwrap_or(compiler) } else { compiler };
+        cmd.env("SAOLA_COMPILER", compiler);
+    }
+    run_checked(&mut cmd, &format!("npx {}", args[0]))
+}
+
 fn run_checked(cmd: &mut Command, label: &str) -> laravel::Result<()> {
     let status = cmd.status().map_err(|e| laravel::Error::msg(format!("{label}: {e}")))?;
     if !status.success() {
@@ -2014,13 +2031,7 @@ async fn saola_build(
             }
             "tauri" => {
                 let mode = if release { "production" } else { "app" };
-                console.step(format!("npx sao-dist --app {app_spec} --mode {mode}"));
-                run_checked(
-                    Command::new("npx")
-                        .current_dir(root)
-                        .args(["sao-dist", "--app", &app_spec, "--mode", mode, "--config", &config]),
-                    "npx sao-dist",
-                )?;
+                sao_dist(root, &app_spec, mode, &config, console)?;
                 if codegen_only {
                     artifacts.push(format!("{}/{}", target.out_dir, target.context));
                 } else {
@@ -2042,24 +2053,21 @@ async fn saola_build(
             }
             "electron" => {
                 let mode = if release { "production" } else { "app" };
-                console.step(format!("npx sao-dist --app {app_spec} --mode {mode}"));
-                run_checked(
-                    Command::new("npx")
-                        .current_dir(root)
-                        .args(["sao-dist", "--app", &app_spec, "--mode", mode, "--config", &config]),
-                    "npx sao-dist",
-                )?;
+                sao_dist(root, &app_spec, mode, &config, console)?;
                 artifacts.push(format!("{}/{} (entry: {}/main.mjs)", target.out_dir, target.context, target.platform_dir));
             }
-            "ssr" | "spa" => {
+            // Server-rendered by this app: Jinja templates in resources/views, assets in public/saola.
+            "ssr" => {
+                let mut args = vec!["sao-web", target.context.as_str()];
+                if !release {
+                    args.push("--dev");
+                }
+                npx_saola(root, &args, console)?;
+                artifacts.push(format!("public/saola/{}", target.context));
+            }
+            "spa" => {
                 let mode = if release { "production" } else { "development" };
-                console.step(format!("npx sao-dist --app {app_spec} --mode {mode}"));
-                run_checked(
-                    Command::new("npx")
-                        .current_dir(root)
-                        .args(["sao-dist", "--app", &app_spec, "--mode", mode, "--config", &config]),
-                    "npx sao-dist",
-                )?;
+                sao_dist(root, &app_spec, mode, &config, console)?;
                 artifacts.push(format!("{}/{}", target.out_dir, target.context));
             }
             other => {

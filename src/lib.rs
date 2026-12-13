@@ -1,6 +1,7 @@
 mod add;
 mod agents;
 mod config_cmd;
+mod install;
 pub mod platform;
 #[cfg(feature = "context")]
 pub mod context;

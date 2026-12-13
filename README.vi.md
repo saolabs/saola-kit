@@ -22,7 +22,9 @@ Xây dựng Web, Desktop (Tauri/Electron) và Mobile Native (SwiftUI iOS/macOS &
 # 1. Tạo dự án Laravel for Rust và thêm saola-kit
 laravel new my-app --rust
 cd my-app
-cargo add saola-kit --features page,tokens,database-sqlite
+cargo add saola-kit --features page,tokens
+# thêm `providers.add(saola_kit::SaolaServiceProvider::new());` vào src/app.rs, rồi dựng màn hình đầu tiên
+cargo run -- saola:install
 
 # 2. Khởi tạo cấu hình đa nền tảng (default | unified | split-mobile | per-platform | multi-app)
 cargo run -- saola:config:init --preset split-mobile \

@@ -22,7 +22,9 @@ Build Web, Desktop (Tauri/Electron), and Native Mobile (SwiftUI iOS/macOS & Jetp
 # 1. Create a Laravel for Rust project and add saola-kit
 laravel new my-app --rust
 cd my-app
-cargo add saola-kit --features page,tokens,database-sqlite
+cargo add saola-kit --features page,tokens
+# add `providers.add(saola_kit::SaolaServiceProvider::new());` in src/app.rs, then scaffold the first screen
+cargo run -- saola:install
 
 # 2. Initialize multi-platform config (default | unified | split-mobile | per-platform | multi-app)
 cargo run -- saola:config:init --preset split-mobile \

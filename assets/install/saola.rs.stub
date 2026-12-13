@@ -1,0 +1,41 @@
+//! The app's contexts and pages. Written by `saola:install`; this file is yours.
+use laravel::http::{Request, Response};
+use saola_kit::SaolaServiceProvider;
+use saola_kit::context::{ContextRoutes, ContextSpec, ContextTarget};
+use saola_kit::module::SaolaModule;
+use saola_kit::page::SaolaPage;
+
+pub fn provider() -> SaolaServiceProvider {
+    SaolaServiceProvider::new()
+        .with_context(ContextSpec::new("web").with_target(ContextTarget::WebHydrate))
+        .with_context(ContextSpec::new("app").with_prefix("/app").with_target(ContextTarget::WebHydrate))
+        .with_context(ContextSpec::new("mobile").with_prefix("/mobile").with_target(ContextTarget::WebHydrate))
+        .with_context(ContextSpec::new("api").with_prefix("/api").with_target(ContextTarget::Api))
+        .with_module(Home)
+        .with_minijinja_helpers()
+}
+
+pub struct Home;
+
+impl SaolaModule for Home {
+    fn name(&self) -> &'static str {
+        "home"
+    }
+
+    fn routes(&self, ctx: &mut ContextRoutes<'_>) {
+        let pages = [
+            ("web", "web.modules.home.index"),
+            ("app", "app.modules.home.index"),
+            ("mobile", "mobile.modules.home.index"),
+        ];
+        for (context, view) in pages {
+            if ctx.is(context) {
+                ctx.get("/", move |request: Request| home(context, view, request)).name("home").page(view);
+            }
+        }
+    }
+}
+
+async fn home(context: &'static str, view: &'static str, request: Request) -> laravel::Result<Response> {
+    Ok(SaolaPage::new(context, view, serde_json::json!({})).respond(&request).await)
+}

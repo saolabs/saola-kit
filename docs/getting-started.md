@@ -14,55 +14,35 @@ Install these once on your development machine:
 - **Desktop (Tauri)**: platform WebView prerequisites (Xcode Command Line Tools on macOS; WebKitGTK + build-essential on Linux; WebView2 + MSVC Build Tools on Windows).
 - **Apple Native (iOS & macOS SwiftUI)**: macOS with Xcode installed.
 - **Android Native (Jetpack Compose)**: JDK 21 and Android SDK (`ANDROID_HOME` set, or installed in `~/Library/Android/sdk` / `~/Android/Sdk`).
-- **Local `saola-native` checkout** *(if not yet published to a package registry)*: place `saola-native` next to your project directory (`../saola-native`) or export `SAOLA_NATIVE_DIR=/path/to/saola-native`.
+- **`saola-native` for iOS/Android**: its Swift and Kotlin sources are not in the crate, so clone it next to your project (`git clone https://github.com/saolabs/saola-native.git ../saola-native`) or export `SAOLA_NATIVE_DIR=/path/to/saola-native`.
 
 ---
 
-## Step 1: Create the Application & Register `SaolaServiceProvider`
+## Step 1: Create the Application & Its First Screen
 
 ```sh
 laravel new my-app --rust
 cd my-app
-cargo add saola-kit --features page,tokens,database-sqlite
+cargo add saola-kit --features page,tokens
 ```
 
-Register contexts and modules in `src/app.rs`:
+Add a bare provider to `src/app.rs`, right after `Application::configure()`:
 
 ```rust
-use laravel::{Application, foundation::ApplicationBuilder};
-use saola_kit::SaolaServiceProvider;
-use saola_kit::context::{ContextSpec, ContextTarget};
-
-pub fn configure() -> ApplicationBuilder {
-    Application::configure()
-        .with_providers(|providers| {
-            providers.add(
-                SaolaServiceProvider::new()
-                    .with_context(ContextSpec::new("web").with_target(ContextTarget::WebHydrate))
-                    .with_context(
-                        ContextSpec::new("app")
-                            .with_prefix("/app")
-                            .with_target(ContextTarget::WebHydrate),
-                    )
-                    .with_context(
-                        ContextSpec::new("mobile")
-                            .with_prefix("/mobile")
-                            .with_target(ContextTarget::WebHydrate),
-                    )
-                    .with_context(
-                        ContextSpec::new("api")
-                            .with_prefix("/api")
-                            .with_target(ContextTarget::Api),
-                    )
-                    .with_module(Auth)
-                    .with_module(Todos)
-                    .with_minijinja_helpers(),
-            );
-        })
-}
+.with_providers(|providers| {
+    providers.add(saola_kit::SaolaServiceProvider::new());
+})
 ```
 
-> Register every UI context (`web`, `app`, `mobile`, `admin`, …) in `SaolaServiceProvider` so `saola:export-dist` and `saola:build` export their routes and link tables automatically.
+Then let `saola:install` do the rest:
+
+```sh
+cargo run -- saola:install
+```
+
+It writes `src/saola.rs` (the `web`, `app`, `mobile` and `api` contexts and the `/` route), one `.sao` screen and an `app.css` per context, the HTML shell `resources/views/_system/app.html`, and removes the skeleton's welcome route on `/`. Existing files are never overwritten. A web page sits inside the shell when its template is wrapped in `@pageStart … @pageEnd`.
+
+The skeleton keeps sessions in the database: start Postgres, set `DATABASE_URL` in `.env` (for example `postgres://postgres:secret@127.0.0.1:5432/laravel?sslmode=disable`), then `cargo run -- migrate`.
 
 ---
 
@@ -184,7 +164,8 @@ cargo run -- saola:platform:init
 ## Step 6: Local Development Workflow
 
 ```sh
-# 1. Start the Rust backend (and Web SSR server)
+# 1. Build the web target (SSR templates + public/saola/web), then serve
+cargo run -- saola:build web
 cargo run -- serve
 
 # 2. Run Desktop Tauri with hot reload

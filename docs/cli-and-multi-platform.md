@@ -155,7 +155,8 @@ cargo run -- saola:agents [--dir .agents/saola] [--force] [--dry-run]
 
 | Target / Engine | Output paths |
 | --- | --- |
-| `web` (`ssr` / `spa`) | `build/web/` (SPA bundle) + `platforms/web/generated/` (Blade/Jinja + JS) |
+| `web` (`ssr`) | `public/saola/<context>/` (bundles) + `resources/views/<context>/` (Jinja templates) |
+| `web` (`spa`) | `build/web/` (SPA bundle) + `platforms/web/generated/` (JS) |
 | `desktop` (`tauri`) | `build/desktop/*.app`, `*.dmg`, `*.msi`, `*-setup.exe`, `*.deb`, `*.AppImage`, `*.rpm` (frontend dist in `build/tauri/<context>/`) |
 | `desktop` (`electron`) | `build/electron/<context>/` (entrypoint `platforms/electron/main.mjs`) |
 | `ios` (`swiftui`, simulator) | `build/ios/<ExecName>.app` |

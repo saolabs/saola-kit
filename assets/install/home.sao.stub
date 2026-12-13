@@ -1,0 +1,11 @@
+<script setup lang="ts">
+    @state(count: number = 0)
+</script>
+
+<template>
+    <div class="screen">
+        <h1 class="title">Xin chào</h1>
+        <p class="hint">Đã bấm {{ count }} lần</p>
+        <button type="button" class="btn" @click(setCount(count + 1))>Bấm</button>
+    </div>
+</template>

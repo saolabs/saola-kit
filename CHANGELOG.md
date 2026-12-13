@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+- **Breaking**: requires `laravel-rust` 0.3 (`AnyTransaction` is now `Transaction`) and `saola-permission` 0.3.
+- (install) New `saola:install`: contexts and a `/` route in `src/saola.rs`, a first screen for web, app and mobile, the `_system.app` HTML shell. Needs a bare `SaolaServiceProvider::new()` in `src/app.rs`; never overwrites a file.
+- (platform) The `ssr` web target runs `sao-web` (`@saolabs/builder` 1.13): Jinja templates in `resources/views`, bundles in `public/saola/<context>`. Before, it ran the static dist build.
+- (platform) `saola:build` hands the `rust-saoc` it finds to `sao-dist` and `sao-web`: a Rust app needs no PHP compiler.
+- (config) `saola:config:init` writes `dist.outDir` and `dist.runtime`, which `sao-dist` reads. An existing `sao.config.json` is completed by running it again or by adding them.
+- (add) `@saolabs/builder` and `vite` are installed in two steps, so a project that already has Vite keeps it. The Tauri keychain commands are registered in `lib.rs` unless it has its own `invoke_handler`. An outdated `rust-saoc` no longer counts as installed.
+
 ## 0.4.11
 - (platform) The `native` desktop shell asks for `saola-native` 0.3.1: views compiled by `saola-compiler` 0.0.8 need it. In an existing `platforms/desktop-native`, run `cargo update -p saola-native`.
 - (platform) The SwiftUI shell opens a 1100×760 window on macOS, wide enough for the two-column layout of `@media (min-width: …)`.

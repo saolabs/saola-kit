@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use laravel::auth::{Authenticatable, RequestGuard};
-use laravel::db::{self, AnyTransaction, FromRow, col, values};
+use laravel::db::{self, Transaction, FromRow, col, values};
 use laravel::prelude::Request;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -15,7 +15,7 @@ const CURRENT_TOKEN_CONTEXT_KEY: &str = "saola.current_access_token";
 
 /// Creates Laravel Sanctum's `personal_access_tokens` table on the given transaction.
 pub async fn create_personal_access_tokens_table(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
 ) -> laravel::Result<()> {
     tx.schema()
         .create("personal_access_tokens", |table| {

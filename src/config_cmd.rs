@@ -397,6 +397,13 @@ fn ensure_paths_and_defaults(root: &mut Map<String, Value>, api_url: Option<&str
         }
     }
 
+    // sao-dist reads the runtime export and output folder from `dist`, not from `paths`.
+    let dist_entry = root.entry("dist").or_insert_with(|| Value::Object(Map::new()));
+    if let Value::Object(dist) = dist_entry {
+        dist.entry("outDir").or_insert_with(|| "build".into());
+        dist.entry("runtime").or_insert_with(|| "storage/saola/dist-runtime.json".into());
+    }
+
     let default_api = api_url.unwrap_or("${SAOLA_DIST_API_URL:-http://127.0.0.1:8000}");
     let defaults_entry = root.entry("defaults").or_insert_with(|| {
         json!({
@@ -1265,6 +1272,7 @@ mod tests {
     #[test]
     fn desktop_and_mobile_default_to_tauri_and_app_context_is_app() {
         let cfg = init_config(json!({}), "default", Some("Acme"), Some("com.acme.app"), Some("https://api.acme.com"), false).unwrap();
+        assert_eq!(cfg["dist"]["runtime"], "storage/saola/dist-runtime.json");
         let desktop = resolve_target(&cfg, "main", "desktop").unwrap().unwrap();
         let mobile = resolve_target(&cfg, "main", "mobile").unwrap().unwrap();
         let ios = resolve_target(&cfg, "main", "ios").unwrap().unwrap();
