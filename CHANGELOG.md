@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.11
+- (platform) The `native` desktop shell asks for `saola-native` 0.3.1: views compiled by `saola-compiler` 0.0.8 need it. In an existing `platforms/desktop-native`, run `cargo update -p saola-native`.
+- (platform) The SwiftUI shell opens a 1100×760 window on macOS, wide enough for the two-column layout of `@media (min-width: …)`.
+
 ## 0.4.10
 - (platform) The `native` desktop shell uses the runtime that now ships in `saola-native` 0.3 (feature `desktop`) instead of the separate `saolakit` crate, renamed to `saolakit` in the shell so generated code is unchanged. The login now survives a restart. Linux also needs `libdbus-1-dev` to build. An existing `platforms/desktop-native/Cargo.toml` is left as it is: change its `saolakit` line by hand.
 

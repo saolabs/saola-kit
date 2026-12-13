@@ -451,7 +451,7 @@ struct {exec_name}App: App {{
             }}
         }}
         #if os(macOS)
-        .defaultSize(width: 480, height: 740)
+        .defaultSize(width: 1100, height: 760)
         #endif
     }}
 }}
@@ -859,7 +859,7 @@ pub fn scaffold_target(
                         );
                         format!("path = \"{kit}\"")
                     }
-                    None => "version = \"0.3\"".to_owned(),
+                    None => "version = \"0.3.1\"".to_owned(),
                 };
                 write_if_missing(root, &manifest, &native_cargo_toml(&target.name, &source), force, dry_run, &mut report)
                     .map_err(io)?;
@@ -2159,8 +2159,8 @@ mod tests {
         let target = resolve_target_shorthand(&cfg, "linux").unwrap();
         assert_eq!(target.platform_dir, "platforms/desktop-native");
         assert_eq!(target.out_dir, "platforms/desktop-native/generated");
-        let manifest = native_cargo_toml("Saola Todo", "version = \"0.3\"");
-        assert!(manifest.contains("name = \"saola-todo-desktop\"") && manifest.contains("saolakit = { package = \"saola-native\", version = \"0.3\", default-features = false, features = [\"desktop\"] }\n"));
+        let manifest = native_cargo_toml("Saola Todo", "version = \"0.3.1\"");
+        assert!(manifest.contains("name = \"saola-todo-desktop\"") && manifest.contains("saolakit = { package = \"saola-native\", version = \"0.3.1\", default-features = false, features = [\"desktop\"] }\n"));
         assert!(native_host("linux", "macos").is_err());
         assert!(native_host("desktop", "macos").is_ok());
 
