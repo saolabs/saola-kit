@@ -84,6 +84,7 @@ Lệnh sẽ chép các tài liệu kiến trúc và trình bày đi kèm phiên 
 | `page` | Không | Một handler trả lời cả HTML SSR/Shell (first load) lẫn JSON Envelope (SPA) qua `SaolaPage` |
 | `permission` | Không | Phân quyền theo nhóm route (`ctx.module_with`, `ctx.require`, `ctx.enforce_with::<User>()`) |
 | `full` | Không | Bật toàn bộ các feature trên |
+| `cli` | Có | Các lệnh `saola:*` (install, add, config, platform:init, build, agents): sinh mã, chạy swiftc/gradle/npx. Server chỉ phục vụ thì tắt bằng `default-features = false` |
 
 Ngoài ra có các feature driver CSDL (`database-postgres`, `database-mysql`, `database-sqlite`) để dùng cho bản build độc lập khi cần.
 

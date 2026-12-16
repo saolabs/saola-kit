@@ -179,24 +179,21 @@ fn extract_dep_path(cargo_toml: &Path, crate_name: &str) -> Option<PathBuf> {
     None
 }
 
-/// Locate the local `saola-native` repository (for `swift/` and `kotlin/saolakit`).
+/// Locate the local `saola-native` repository (for `swift/` and `kotlin/saolanative`).
 pub fn find_saola_native_dir(root: &Path) -> Option<PathBuf> {
     if let Ok(val) = std::env::var("SAOLA_NATIVE_DIR") {
         let p = PathBuf::from(val.trim());
-        if p.join("swift/Sources/SaolaKit").is_dir() || p.join("kotlin/saolakit").is_dir() {
+        if p.join("swift/Sources/SaolaNative").is_dir() || p.join("kotlin/saolanative").is_dir() {
             return Some(p);
         }
     }
     for rel in ["saola-native", "../saola-native", "../../saola-native"] {
         let p = root.join(rel);
-        if p.join("swift/Sources/SaolaKit").is_dir() || p.join("kotlin/saolakit").is_dir() {
+        if p.join("swift/Sources/SaolaNative").is_dir() || p.join("kotlin/saolanative").is_dir() {
             return Some(p);
         }
     }
     if let Some(p) = extract_dep_path(&root.join("Cargo.toml"), "saola-native") {
-        return Some(p);
-    }
-    if let Some(p) = extract_dep_path(&root.join("platforms/tauri/src-tauri/Cargo.toml"), "saola-native") {
         return Some(p);
     }
     None
@@ -472,7 +469,7 @@ fn swift_macos_plist(target: &ResolvedTarget, exec_name: &str) -> String {
 fn swift_app_entry(exec_name: &str) -> String {
     format!(
         r#"import SwiftUI
-import SaolaKit
+import SaolaNative
 
 @main
 struct {exec_name}App: App {{
@@ -495,17 +492,17 @@ struct {exec_name}App: App {{
     )
 }
 
-fn android_settings_gradle(project_name: &str, saolakit_rel: &str) -> String {
+fn android_settings_gradle(project_name: &str, saolanative_rel: &str) -> String {
     format!(
         r#"pluginManagement {{ repositories {{ google(); mavenCentral(); gradlePluginPortal() }} }}
 dependencyResolutionManagement {{ repositories {{ google(); mavenCentral() }} }}
 rootProject.name = "{project_name}"
-include(":app", ":saolakit")
+include(":app", ":saolanative")
 val saolaNativeDir = System.getenv("SAOLA_NATIVE_DIR")
-project(":saolakit").projectDir = if (!saolaNativeDir.isNullOrBlank()) {{
-    file("$saolaNativeDir/kotlin/saolakit")
+project(":saolanative").projectDir = if (!saolaNativeDir.isNullOrBlank()) {{
+    file("$saolaNativeDir/kotlin/saolanative")
 }} else {{
-    file("{saolakit_rel}")
+    file("{saolanative_rel}")
 }}
 "#
     )
@@ -546,7 +543,7 @@ android {{
 }}
 
 dependencies {{
-    implementation(project(":saolakit"))
+    implementation(project(":saolanative"))
     implementation(platform("androidx.compose:compose-bom:2025.09.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.10.1")
@@ -592,9 +589,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import {namespace}.generated.SaolaGenerated
-import dev.saola.kit.SaolaApp
-import dev.saola.kit.SaolaRoot
-import dev.saola.kit.SaolaTheme
+import dev.saola.saolanative.SaolaApp
+import dev.saola.saolanative.SaolaRoot
+import dev.saola.saolanative.SaolaTheme
 
 class SaolaNativeActivity : ComponentActivity() {{
     override fun onCreate(savedInstanceState: Bundle?) {{
@@ -716,11 +713,11 @@ pub fn scaffold_target(
         }
         "compose" => {
             let native_rel = find_saola_native_dir(root)
-                .map(|p| relative_path(root.join(plat).as_path(), &p.join("kotlin/saolakit")))
+                .map(|p| relative_path(root.join(plat).as_path(), &p.join("kotlin/saolanative")))
                 .unwrap_or_else(|| {
                     relative_path(
                         Path::new(plat),
-                        Path::new("../saola-native/kotlin/saolakit"),
+                        Path::new("../saola-native/kotlin/saolanative"),
                     )
                 });
             let gradle_app_rel = format!("{plat}/app/build.gradle.kts");
@@ -895,7 +892,7 @@ pub fn scaffold_target(
                         );
                         format!("path = \"{kit}\"")
                     }
-                    None => "version = \"0.3.1\"".to_owned(),
+                    None => "version = \"0.4\"".to_owned(),
                 };
                 write_if_missing(root, &manifest, &native_cargo_toml(&target.name, &source), force, dry_run, &mut report)
                     .map_err(io)?;
@@ -928,11 +925,11 @@ const NATIVE_MAIN_RS: &str = r#"// Toàn bộ màn hình ở `generated/` do `sa
 mod generated;
 
 fn main() {
-    saolakit::run(generated::APP);
+    saola_native::run(generated::APP);
 }
 "#;
 
-/// `source`: `version = "…"` hoặc `path = "…"` của `saola-native`; mã sinh ra gọi nó bằng tên `saolakit`.
+/// `source`: `version = "…"` hoặc `path = "…"` của `saola-native`; mã sinh ra gọi nó bằng tên `saolanative`.
 fn native_cargo_toml(app_name: &str, source: &str) -> String {
     let slug: String = app_name
         .chars()
@@ -942,7 +939,7 @@ fn native_cargo_toml(app_name: &str, source: &str) -> String {
     let slug = if slug.starts_with(|c: char| c.is_ascii_alphabetic()) { slug } else { format!("app-{slug}") };
     format!(
         "[package]\nname = \"{slug}-desktop\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n\
-         [dependencies]\nsaolakit = {{ package = \"saola-native\", {source}, default-features = false, features = [\"desktop\"] }}\n\n[workspace]\n"
+         [dependencies]\nsaola-native = {{ {source}, default-features = false, features = [\"desktop\"] }}\n\n[workspace]\n"
     )
 }
 
@@ -1233,7 +1230,7 @@ fn collect_files_with_ext(dir: &Path, ext: &str) -> laravel::Result<Vec<PathBuf>
     Ok(files)
 }
 
-/// Intermediate SwiftPM/SwiftC build directory for SaolaKit outside `build/`.
+/// Intermediate SwiftPM/SwiftC build directory for SaolaNative outside `build/`.
 pub fn swift_kit_cache_dir(target: &ResolvedTarget, cache_key: &str, release: bool) -> PathBuf {
     let base = std::env::var("SAOLA_SWIFT_CACHE")
         .ok()
@@ -1501,9 +1498,9 @@ fn build_swiftui_bundle(
             "`saola-native/swift` not found. Set SAOLA_NATIVE_DIR or place saola-native beside your project.",
         )
     })?;
-    let kit_sources = collect_files_with_ext(&saola_native.join("swift/Sources/SaolaKit"), "swift")?;
+    let kit_sources = collect_files_with_ext(&saola_native.join("swift/Sources/SaolaNative"), "swift")?;
     if kit_sources.is_empty() {
-        return Err(laravel::Error::msg("No Swift sources found in saola-native/swift/Sources/SaolaKit"));
+        return Err(laravel::Error::msg("No Swift sources found in saola-native/swift/Sources/SaolaNative"));
     }
 
     let plat_dir = root.join(&target.platform_dir);
@@ -1532,22 +1529,22 @@ fn build_swiftui_bundle(
     let sdk_version = run_capture("xcrun", &["--sdk", sdk, "--show-sdk-version"], "xcrun --show-sdk-version")?;
     let sdk_build = run_capture("xcrun", &["--sdk", sdk, "--show-sdk-build-version"], "xcrun --show-sdk-build-version")?;
 
-    console.step(format!("Compiling SaolaKit ({sdk} {sdk_target})"));
+    console.step(format!("Compiling SaolaNative ({sdk} {sdk_target})"));
     let mut kit_cmd = Command::new("xcrun");
     kit_cmd
         .args(["--sdk", sdk, "swiftc", "-sdk", &sdk_path, "-target", &sdk_target])
         .arg("-module-cache-path")
         .arg(&module_cache)
-        .args(["-parse-as-library", "-emit-module", "-emit-library", "-static", "-module-name", "SaolaKit"])
+        .args(["-parse-as-library", "-emit-module", "-emit-library", "-static", "-module-name", "SaolaNative"])
         .arg("-emit-module-path")
-        .arg(kit_dir.join("SaolaKit.swiftmodule"))
+        .arg(kit_dir.join("SaolaNative.swiftmodule"))
         .arg("-o")
-        .arg(kit_dir.join("libSaolaKit.a"));
+        .arg(kit_dir.join("libSaolaNative.a"));
     if release {
         kit_cmd.arg("-O");
     }
     kit_cmd.args(&kit_sources);
-    run_checked(&mut kit_cmd, "swiftc SaolaKit")?;
+    run_checked(&mut kit_cmd, "swiftc SaolaNative")?;
 
     let mut app_sources = vec![plat_dir.join("SaolaNativeApp.swift")];
     app_sources.extend(collect_files_with_ext(&plat_dir.join("generated"), "swift")?);
@@ -1562,7 +1559,7 @@ fn build_swiftui_bundle(
         .arg(&kit_dir)
         .arg("-L")
         .arg(&kit_dir)
-        .args(["-lSaolaKit", "-module-name", &exec_name]);
+        .args(["-lSaolaNative", "-module-name", &exec_name]);
     if release {
         app_cmd.arg("-O");
     }
@@ -2230,8 +2227,8 @@ mod tests {
         let target = resolve_target_shorthand(&cfg, "linux").unwrap();
         assert_eq!(target.platform_dir, "platforms/desktop-native");
         assert_eq!(target.out_dir, "platforms/desktop-native/generated");
-        let manifest = native_cargo_toml("Saola Todo", "version = \"0.3.1\"");
-        assert!(manifest.contains("name = \"saola-todo-desktop\"") && manifest.contains("saolakit = { package = \"saola-native\", version = \"0.3.1\", default-features = false, features = [\"desktop\"] }\n"));
+        let manifest = native_cargo_toml("Saola Todo", "version = \"0.4\"");
+        assert!(manifest.contains("name = \"saola-todo-desktop\"") && manifest.contains("saola-native = { version = \"0.4\", default-features = false, features = [\"desktop\"] }\n"));
         assert!(native_host("linux", "macos").is_err());
         assert!(native_host("desktop", "macos").is_ok());
 
@@ -2278,7 +2275,7 @@ mod tests {
     #[test]
     fn scaffolds_compose_android_and_preserves_custom_namespace() {
         let root = tmp_root("compose");
-        fs::create_dir_all(root.join("../saola-native/kotlin/saolakit")).ok();
+        fs::create_dir_all(root.join("../saola-native/kotlin/saolanative")).ok();
         let mut cfg = init_config(json!({}), "split-mobile", Some("Saola Todo"), Some("org.saolabs.example.todo"), None, false).unwrap();
         cfg["apps"]["main"]["targets"]["android"] = json!({ "context": "mobile", "engine": "compose" });
         let target = resolve_target_shorthand(&cfg, "android").unwrap();
@@ -2320,7 +2317,7 @@ mod tests {
     }
 
     #[test]
-    fn multi_app_relative_paths_for_saolakit_and_tauri_dist() {
+    fn multi_app_relative_paths_for_saolanative_and_tauri_dist() {
         let root = tmp_root("multi");
         let mut cfg = init_config(json!({}), "multi-app", Some("Acme"), Some("com.acme"), None, false).unwrap();
         cfg["apps"]["admin"]["targets"]["android"] = json!({ "context": "admin_mobile", "engine": "compose" });
@@ -2329,11 +2326,11 @@ mod tests {
 
         let _ = scaffold_target(&root, &cfg, &admin_android, false, false).unwrap();
         let settings = fs::read_to_string(root.join("platforms/admin/android/settings.gradle.kts")).unwrap();
-        let sibling_native = root.join("../saola-native/kotlin/saolakit");
+        let sibling_native = root.join("../saola-native/kotlin/saolanative");
         if sibling_native.is_dir() {
-            assert!(settings.contains("saola-native/kotlin/saolakit"), "{settings}");
+            assert!(settings.contains("saola-native/kotlin/saolanative"), "{settings}");
         } else {
-            assert!(settings.contains("../../../../saola-native/kotlin/saolakit"), "{settings}");
+            assert!(settings.contains("../../../../saola-native/kotlin/saolanative"), "{settings}");
         }
 
         let admin_desktop = resolve_target_shorthand(&cfg, "admin:desktop").unwrap();

@@ -168,7 +168,7 @@ cargo run -- saola:agents [--dir .agents/saola] [--force] [--dry-run]
 
 - Project từng nền tảng nằm trong `platforms/<app>/<engine|target>/`.
 - Bộ cài đầu ra nằm trong `build/<app>/<bucket>/` (vd `build/admin/desktop/`, `build/user/android/`).
-- File biên dịch trung gian Swift (`libSaolaKit.a`, `SaolaKit.swiftmodule`) được đặt ngoài `build/` tại `${SAOLA_SWIFT_CACHE:-$TMPDIR/saola-swift-build}` để thư mục `build/` chỉ chứa thành phẩm sạch sẽ.
+- File biên dịch trung gian Swift (`libSaolaNative.a`, `SaolaNative.swiftmodule`) được đặt ngoài `build/` tại `${SAOLA_SWIFT_CACHE:-$TMPDIR/saola-swift-build}` để thư mục `build/` chỉ chứa thành phẩm sạch sẽ.
 
 ---
 
@@ -178,8 +178,8 @@ cargo run -- saola:agents [--dir .agents/saola] [--force] [--dry-run]
 | --- | --- | --- |
 | `SAOLA_DIST_API_URL` | `sao.config.json`, `sao-dist` | Ghi đè địa chỉ gốc của `api` khi đóng gói desktop/mobile |
 | `SAOLA_COMPILER` | `saola:build` | Đường dẫn chỉ định tới binary `rust-saoc` |
-| `SAOLA_NATIVE_DIR` | `saola:platform:init`, `saola:build` | Đường dẫn thư mục `saola-native` (`swift/`, `kotlin/saolakit/` và crate desktop) |
-| `SAOLA_SWIFT_CACHE` | `saola:build` | Thư mục cache cho binary trung gian `SaolaKit` |
+| `SAOLA_NATIVE_DIR` | `saola:platform:init`, `saola:build` | Đường dẫn thư mục `saola-native` (`swift/`, `kotlin/saolanative/` và crate desktop) |
+| `SAOLA_SWIFT_CACHE` | `saola:build` | Thư mục cache cho binary trung gian `SaolaNative` |
 | `SAOLA_SWIFT_MODULE_CACHE` | `saola:build` | Thư mục cache Swift module / Clang |
 | `SAOLA_SIGN_IDENTITY` | `saola:build` (SwiftUI) | Chứng chỉ ký số Apple (mặc định ad-hoc `-`) |
 | `SAOLA_IOS_PROVISION_PROFILE` | `saola:build --device` | File `.mobileprovision` nhúng vào `.app` / `.ipa` cho máy thật |

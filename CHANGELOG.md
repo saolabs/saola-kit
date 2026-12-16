@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- (cli) The `saola:*` commands sit behind the new default feature `cli`; a server built with `default-features = false` leaves out code generation and the swiftc/gradle/npx runners. Apps that turn default features off and use the commands add `"cli"`.
+- (add) `saola:add native` adds `saola-tauri` instead of `saola-native` and registers `saola_tauri::{secure_get, secure_set, secure_delete}`.
+- (platform) Follows the runtime rename in `saola-native` 0.4: `SaolaNative` (Swift), `saolanative` / `dev.saola.saolanative` (Kotlin); desktop shells depend on `saola-native` by its own name.
+- (platform) `saola:build` stops on a `rust-saoc` from PATH when the compiler's source sits next to the app, and prints the compiler it uses.
+
 ## 0.5.0
 - **Breaking**: requires `laravel-rust` 0.3 (`AnyTransaction` is now `Transaction`) and `saola-permission` 0.3.
 - (install) New `saola:install`: contexts and a `/` route in `src/saola.rs`, a first screen for web, app and mobile, the `_system.app` HTML shell. Needs a bare `SaolaServiceProvider::new()` in `src/app.rs`; never overwrites a file.

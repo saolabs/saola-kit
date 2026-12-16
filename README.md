@@ -84,6 +84,7 @@ The application copies the architecture, presentation and feature delivery guide
 | `page` | no | One handler answer for both a full load and an SPA navigation: `SaolaPage::new(context, view, data).respond(&request)` (SSR document or shell + `APP_CONFIGS`, or the JSON envelope); client route table from `ContextRoute::page(view)` |
 | `permission` | no | Route-level permission groups on the context router: `ctx.module_with`, `ctx.require`, `ctx.enforce_with::<User>()`, `route.permission(..)` (needs `saola-permission`) |
 | `full` | no | Enables all library features above |
+| `cli` | yes | The `saola:*` commands (install, add, config, platform:init, build, agents): code generation and swiftc/gradle/npx runs. A server that only serves turns it off with `default-features = false` |
 
 Pass-through database driver features (`database-postgres`, `database-mysql`, `database-sqlite`) are also exposed for standalone builds when needed, without forcing a driver on consuming applications.
 

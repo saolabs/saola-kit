@@ -147,8 +147,8 @@ pub fn plan(targets: &[&str], app: &str) -> Vec<Step> {
                     .skip_if_in("src-tauri/tauri.conf.json", ""),
                 );
                 steps.push(
-                    Step::new(TAURI_CRATE, "cargo", &["add", "saola-native", "--ignore-rust-version"], "Tauri plugin: OS keychain / Android Keystore for tokens (tauri init pins rust-version 1.92, saola-native needs 1.99)")
-                        .skip_if_in("Cargo.toml", "saola-native"),
+                    Step::new(TAURI_CRATE, "cargo", &["add", "saola-tauri", "--ignore-rust-version"], "Tauri commands: OS keychain / Android Keystore for tokens (tauri init pins rust-version 1.92, saola-tauri needs 1.99)")
+                        .skip_if_in("Cargo.toml", "saola-tauri"),
                 );
             }
             "ios" => steps.push(
@@ -170,7 +170,7 @@ pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
     let mut notes = Vec::new();
     if targets.contains(&"native") {
         notes.push("native: set `identifier` in platforms/tauri/src-tauri/tauri.conf.json to the app identifier from the design; it is permanent (changing it after release signs every user out)");
-        notes.push("native: platforms/tauri/src-tauri/src/lib.rs must register saola_native::{secure_get, secure_set, secure_delete}; saola:add does it unless the file already has its own invoke_handler");
+        notes.push("native: platforms/tauri/src-tauri/src/lib.rs must register saola_tauri::{secure_get, secure_set, secure_delete}; saola:add does it unless the file already has its own invoke_handler");
         notes.push("native: desktop and mobile default to Tauri; initialize `sao.config.json` with `cargo run -- saola:config:init` (or `saola:app:add`), build the dist with `npx sao-dist --app main:desktop --mode app`, then `tauri build` in platforms/tauri");
     }
     if targets.contains(&"ios") {
@@ -213,7 +213,7 @@ fn register_keychain(lib_rs: &str) -> Option<String> {
     }
     Some(lib_rs.replacen(
         BUILDER,
-        "tauri::Builder::default()\n    .invoke_handler(tauri::generate_handler![saola_native::secure_get, saola_native::secure_set, saola_native::secure_delete])",
+        "tauri::Builder::default()\n    .invoke_handler(tauri::generate_handler![saola_tauri::secure_get, saola_tauri::secure_set, saola_tauri::secure_delete])",
         1,
     ))
 }
@@ -469,7 +469,7 @@ mod tests {
     fn keychain_commands_are_registered_once() {
         let fresh = "pub fn run() {\n  tauri::Builder::default()\n    .setup(|_| Ok(()))\n}\n";
         let patched = register_keychain(fresh).unwrap();
-        assert!(patched.contains("saola_native::secure_get") && patched.contains(".setup("));
+        assert!(patched.contains("saola_tauri::secure_get") && patched.contains(".setup("));
         assert!(register_keychain(&patched).is_none());
     }
 

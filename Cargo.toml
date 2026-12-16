@@ -17,7 +17,10 @@ name = "saola_kit"
 path = "src/lib.rs"
 
 [features]
-default = ["context", "envelope", "masks", "i18n", "module"]
+default = ["context", "envelope", "masks", "i18n", "module", "cli"]
+# saola:* commands (install, add, config, platform:init, build, agents): code generation, swiftc/gradle/npx runs.
+# A server that only serves can leave it out with `default-features = false`.
+cli = []
 context = []
 envelope = []
 masks = []
@@ -32,7 +35,7 @@ page = ["view", "module"]
 database-postgres = ["laravel-rust/database-postgres"]
 database-mysql = ["laravel-rust/database-mysql"]
 database-sqlite = ["laravel-rust/database-sqlite"]
-full = ["context", "envelope", "masks", "i18n", "module", "tokens", "repository", "smtp", "view", "page", "permission"]
+full = ["context", "envelope", "masks", "i18n", "module", "tokens", "repository", "smtp", "view", "page", "permission", "cli"]
 
 [dependencies]
 laravel-rust = { version = "0.3", default-features = false }

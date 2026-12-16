@@ -1,7 +1,12 @@
+#[cfg(feature = "cli")]
 mod add;
+#[cfg(feature = "cli")]
 mod agents;
+#[cfg(feature = "cli")]
 mod config_cmd;
+#[cfg(feature = "cli")]
 mod install;
+#[cfg(feature = "cli")]
 pub mod platform;
 #[cfg(feature = "context")]
 pub mod context;
