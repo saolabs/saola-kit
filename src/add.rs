@@ -189,7 +189,8 @@ fn already_done(root: &Path, step: &Step) -> bool {
     if let Some(name) = step.binary {
         // an outdated `rust-saoc` on PATH would pass a plain "is it there" check and fail at build time
         let ready = if name == "rust-saoc" {
-            crate::platform::find_compiler(root).is_some()
+            // a source checkout is built, not installed: the build says how when it is missing
+            crate::platform::find_compiler(root).is_some() || crate::platform::compiler_source(root).is_some()
         } else {
             Command::new(name).arg("--help").output().is_ok()
         };

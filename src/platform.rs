@@ -256,10 +256,46 @@ pub fn find_compiler(root: &Path) -> Option<PathBuf> {
             return Some(p.clone());
         }
     }
+    // with the compiler's source next to the app, a `rust-saoc` on PATH is an older install: it would compile with
+    // yesterday's rules and drop views without a word. Make the caller ask for a local build instead.
+    if compiler_source(root).is_some() {
+        return None;
+    }
     if supports_native_build(Path::new("rust-saoc")) {
         return Some(PathBuf::from("rust-saoc"));
     }
     None
+}
+
+/// The `saola-compiler` checkout beside the app (saola-ecosystem layout), if any.
+pub fn compiler_source(root: &Path) -> Option<PathBuf> {
+    ["../saola-compiler", "../../saola-compiler"]
+        .into_iter()
+        .map(|rel| root.join(rel))
+        .find(|p| fs::read_to_string(p.join("Cargo.toml")).is_ok_and(|t| t.contains("name = \"saola-compiler\"")))
+}
+
+/// Why no compiler was found, with the command that fixes it.
+fn compiler_missing(root: &Path) -> laravel::Error {
+    match compiler_source(root) {
+        Some(src) => laravel::Error::msg(format!(
+            "`rust-saoc` is not built from {} (a `rust-saoc` on PATH is not used next to the source, it may be older): \
+             run `cargo build --bin rust-saoc` there, or set SAOLA_COMPILER.",
+            src.display()
+        )),
+        None => laravel::Error::msg("`rust-saoc` not found (install `saola-compiler` or set SAOLA_COMPILER)."),
+    }
+}
+
+/// `rust-saoc 0.0.8`, or the bare path for a compiler too old to print its version.
+fn compiler_label(compiler: &Path) -> String {
+    Command::new(compiler)
+        .arg("--version")
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|v| v.starts_with("rust-saoc "))
+        .map_or_else(|| compiler.display().to_string(), |v| format!("{v} ({})", compiler.display()))
 }
 
 const DEFAULT_MACOS_ICNS: &[u8] = include_bytes!("../assets/icons/AppIcon.icns");
@@ -979,9 +1015,13 @@ fn npx_saola(root: &Path, args: &[&str], console: &mut Console) -> laravel::Resu
     let mut cmd = Command::new("npx");
     cmd.current_dir(root).args(args);
     if let Some(compiler) = find_compiler(root) {
+        console.line(format!("compiler: {}", compiler_label(&compiler)));
         // the child runs in `root`: a path found relative to it must not be resolved twice
         let compiler = if compiler.components().count() > 1 { std::path::absolute(&compiler).unwrap_or(compiler) } else { compiler };
         cmd.env("SAOLA_COMPILER", compiler);
+    } else if compiler_source(root).is_some() && std::env::var_os("SAOLA_COMPILER").is_none() {
+        // the builder would fall back to PATH on its own
+        return Err(compiler_missing(root));
     }
     run_checked(&mut cmd, &format!("npx {}", args[0]))
 }
@@ -1142,9 +1182,8 @@ fn run_rust_saoc_native(
     console: &mut Console,
 ) -> laravel::Result<()> {
     // `package_opt`: package Kotlin, hoặc app id của app desktop native.
-    let compiler = find_compiler(root).ok_or_else(|| {
-        laravel::Error::msg("`rust-saoc` not found (install `saola-compiler` or set SAOLA_COMPILER).")
-    })?;
+    let compiler = find_compiler(root).ok_or_else(|| compiler_missing(root))?;
+    console.line(format!("compiler: {}", compiler_label(&compiler)));
     let sources = resolve_context_paths(config, &target.context).map_err(laravel::Error::msg)?;
     let out_dir = Path::new(&target.platform_dir).join("generated");
     let emit = match target.engine.as_str() {
@@ -2158,6 +2197,30 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn compiler_source_next_to_app_refuses_path_fallback() {
+        // <tmp>/saola-compiler (mã nguồn, chưa build) cạnh <tmp>/app: không được lấy rust-saoc trên PATH
+        let base = tmp_root("compiler-src");
+        let app = base.join("app");
+        fs::create_dir_all(&app).unwrap();
+        fs::create_dir_all(base.join("saola-compiler")).unwrap();
+        fs::write(base.join("saola-compiler/Cargo.toml"), "[package]\nname = \"saola-compiler\"\n").unwrap();
+        assert_eq!(compiler_source(&app), Some(app.join("../saola-compiler")));
+        assert_eq!(find_compiler(&app), None);
+        assert!(compiler_missing(&app).to_string().contains("cargo build --bin rust-saoc"));
+        // một bản build cạnh mã nguồn thì được dùng
+        let bin = base.join("saola-compiler/target/debug/rust-saoc");
+        fs::create_dir_all(bin.parent().unwrap()).unwrap();
+        fs::write(&bin, "#!/bin/sh\necho 'usage: rust-saoc native-build --out <dir>' >&2\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        assert_eq!(find_compiler(&app), Some(app.join("../saola-compiler/target/debug/rust-saoc")));
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
