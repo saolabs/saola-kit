@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.1
+- (agents) `.agents/saola/presentation.md`: every `.sao` declaration (`@import`, `@use`, `@props`, `@state`/`@computed`, `@const`/`@let`, `@asset`) goes at the top of the file outside `<script>`; `<script setup>` holds only functions and lifecycle hooks. View inputs use `@props`; `@vars` stays only in older views.
+
 ## 0.6.0
 - **Breaking** (cli) The `saola:*` commands sit behind the new default feature `cli`; a server built with `default-features = false` leaves out code generation and the swiftc/gradle/npx runners. Apps that turn default features off and use the commands add `"cli"`.
 - (add) `saola:add native` adds `saola-tauri` instead of `saola-native` and registers `saola_tauri::{secure_get, secure_set, secure_delete}`.
