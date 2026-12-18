@@ -28,7 +28,8 @@ my-app/
 │   ├── tauri/              src-tauri/ = Tauri project: desktop + iOS + Android in a WebView   (works today)
 │   ├── electron/           main.mjs = Electron entry point                                     (works today)
 │   ├── ios/                Xcode project + generated/ Swift                                    (planned)
-│   └── android/            Gradle project + generated/ Kotlin                                  (planned)
+│   ├── android/            Gradle project (wrapper included) + generated/ Kotlin           (works today)
+│   └── ios/                Xcode project for iOS and macOS + generated/ Swift             (works today)
 └── build/                  BUILD OUTPUT: build/web (the dist), .app, .ipa, .apk, installers. Never commit, never edit.
 ```
 
@@ -70,13 +71,13 @@ Each folder is the source of one platform: the project files that platform needs
 ```
 platforms/tauri/src-tauri/   `saola:add native`: Cargo.toml, tauri.conf.json, capabilities/, icons/, src/lib.rs.
                              `saola:add ios|android` add gen/apple and gen/android to the same project.
-platforms/electron/main.mjs  `saola:add electron`: the entry point, set as `main` in package.json.
+platforms/electron/          `saola:add electron`: its own npm project (package.json with electron-builder, main.mjs).
 ```
 
 - One Tauri project serves desktop, iOS and Android (WebView), and both `desktop` and `mobile` default to Tauri. By default desktop and mobile share the `app` context (unless configured to reuse `web` or split into `mobile`, `ios`, `android`, etc.). Build the shell dist with `npx sao-dist --app <app>:<target> --mode app` (or `sao-dist --config sao.dist.app.json --mode app`); Tauri loads `build/tauri/<context>` (or `build/<app>/tauri/<context>` in multi-app projects). It has no `generated/` because it runs a built bundle, not compiled native source.
 - **Multi-app projects (`apps` with 2+ products such as `user` and `admin`)**: each app gets its own `platforms/<app>/<engine|target>/` and `build/<app>/<bucket>/` directories and MUST have a unique bundle identifier (`com.acme.app` vs `com.acme.admin`). See [multi-platform-config.md](multi-platform-config.md).
 - The application identifier is chosen once, in the design, and written to `tauri.conf.json` (`identifier`, which `tauri init` leaves as `com.tauri.dev`): changing it after release signs every user out (see [naming.md](naming.md)). Register the keychain commands of `saola-native` in `src/lib.rs` as `saola:add` prints.
-- True-native mobile (SwiftUI, Compose; **planned**) adds `platforms/ios/` and `platforms/android/`; the compiler writes `generated/` in them. Until then, mobile apps are the Tauri project.
+- True-native apps (SwiftUI, Compose) live in `platforms/apple/` and `platforms/android/`; the compiler writes only `generated/` in them. Open them with Xcode or Android Studio; signing and release: [native.md](native.md).
 - Web: the compiler's output (client JS/TS, server templates) belongs in `platforms/web/generated/`. Today it is written to `.generated/` and `sao.config.json` `paths` (`compiled`, `bladeView`, `public`) controls the location; moving it is a config change.
 - Hand-written code in a platform folder is limited to platform glue. UI and logic stay in `resources/saola/`.
 - `generated/` is gitignored and never edited. Tool caches (`target/`, Gradle and Xcode build directories) may stay inside the platform folder and are gitignored too; what you run or ship ends up in `build/`.
@@ -92,7 +93,7 @@ The output of `sao-dist`, `tauri build`, `xcodebuild`, `gradlew`. Safe to delete
 | Web (static SPA) | `resources/saola/<context>` via `sao-dist` | same | `build/web` (`outDir` `build`) | works today |
 | Desktop (WebView) | a shell dist (`build/tauri/web`, `build/electron/web`) | `platforms/tauri` or `platforms/electron` | the app in `build/` | works today (Tauri desktop built and started from this layout) |
 | Mobile (WebView) | `build/tauri/web` | `platforms/tauri` (Tauri mobile) | `.ipa`, `.apk` (Gradle writes the APK under `platforms/tauri/src-tauri/gen/android/app/build`) | works today (Android APK built from this layout; emulator and iOS Simulator ran earlier) |
-| Mobile (true native UI) | `resources/saola/mobile` + shared | `platforms/ios`, `platforms/android` (`generated/` = Swift, Kotlin) | `.ipa`, `.apk` in `build/` | **planned** |
+| Mobile (true native UI) | `resources/saola/mobile` or `web` | `platforms/apple`, `platforms/android` (`generated/` = Swift, Kotlin) | `.app`, `.ipa`, `.apk`, `.aab` in `build/` | works today |
 
 ## Installing a platform
 

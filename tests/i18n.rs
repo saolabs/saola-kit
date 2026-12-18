@@ -303,3 +303,31 @@ async fn provider_makes_every_declared_context_a_language_scope() {
         Ok::<_, laravel::Error>(())
     }).await.unwrap();
 }
+
+#[cfg(feature = "context")]
+#[tokio::test]
+async fn provider_defaults_to_project_lang_dir() {
+    use saola_kit::SaolaServiceProvider;
+    use saola_kit::context::{ContextSpec, ContextTarget};
+
+    let base = std::env::temp_dir().join(format!("saola-provider-lang-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join("lang/vi")).unwrap();
+    std::fs::write(base.join("lang/vi/web.json"), r#"{"nav":{"home":"Trang chủ"}}"#).unwrap();
+
+    let provider = SaolaServiceProvider::new()
+        .with_context(ContextSpec::new("web").with_target(ContextTarget::WebHydrate));
+    let app = laravel::Application::configure()
+        .for_testing(&base)
+        .with_providers(move |providers| { providers.add(provider); })
+        .create();
+    app.scope(async || {
+        let resolver = laravel::resolve::<TextResolver>().await.unwrap();
+        assert_eq!(resolver.text("web.nav.home", &[], None, Some("vi")), "Trang chủ");
+        let catalogs = laravel::resolve::<ClientCatalogs>().await.unwrap();
+        let web = catalogs.snapshot("web", "vi").unwrap().messages;
+        assert_eq!(LanguageTree::get(&web, "web.nav.home"), Some("Trang chủ"));
+        Ok::<_, laravel::Error>(())
+    }).await.unwrap();
+    let _ = std::fs::remove_dir_all(&base);
+}

@@ -109,6 +109,8 @@ async fn envelope_page_response_view_context_and_share_work_over_http() {
                         .auth(ClientAuthProjection::guest("web"))
                         .view_revision("rev-abc")
                         .language_revision("chat:123;vi=4")
+                        .locale("vi")
+                        .site(json!({ "rp": "vi." }))
                 });
                 route.get("/page", async |request: Request| {
                     if wants_saola_json(&request) {
@@ -162,7 +164,9 @@ async fn envelope_page_response_view_context_and_share_work_over_http() {
                 "version": 1,
                 "defaultGuard": "web",
                 "guards": { "web": { "user": null } }
-            }
+            },
+            "locale": "vi",
+            "site": { "rp": "vi." }
         }));
 
     app.get("/page")

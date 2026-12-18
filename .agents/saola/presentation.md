@@ -10,8 +10,15 @@ Every context under `resources/saola/{context}/` follows one canonical directory
   - `app/`: scripts — helpers, services, providers, optional `bootstrap.ts`
   - `assets/`: `css/app.css`, `js/`, `images/`, `fonts/` (NO loose `.css` files outside `assets/` and NO manual CSS-copy hacks in `sao.config.json`)
   - `views/`: `.sao` files grouped under `components/`, `layouts/`, `modules/`, `pages/`
-  - `lang/`: optional context translations
-- **With themes** (`themes/{theme}/`): each theme keeps the exact same sub-structure (`app/`, `assets/`, `views/`, optional `lang/`). Shared context logic stays in `{context}/app/` and `{context}/assets/`.
+- **With themes** (`themes/{theme}/`): each theme keeps the exact same sub-structure (`app/`, `assets/`, `views/`). Shared context logic stays in `{context}/app/` and `{context}/assets/`.
+
+## Translations live in the project's `lang/`
+
+UI translations belong to the project, in the root `lang/` directory: `lang/{locale}/{context}.json`, whose file stem is the top-level key (`lang/vi/web.json` with `{"nav":{"home":"…"}}` is `text('web.nav.home')`). Each context's client gets only its own `{context}.*` branch.
+
+- `SaolaServiceProvider` reads `<project>/lang` by default; do not write an app-side store for it. `with_language_store` is only for another source (database, memory).
+- Never put shared keys such as `site.*` at the top level: every key sits under a context.
+- Theme translations installed from the admin (`lang/themes/{context}/{slug}/`) are not supported in the Rust kit yet.
 
 ## Three presentation modes & how to choose
 
@@ -35,6 +42,6 @@ Saola always supports all three presentation modes. Pick the mode per context ba
 - Load child views with `@use(path as Name)`; import JS/TS modules at the top of the file with `@import({ a } from '…')` / `@import(type { T } from '…')`, never with a plain `import` inside `<script setup>`. The old `@import(path as Name)` and `@importView` still work but are deprecated.
 - Parentheses are optional for top-level declarations outside `<script>`/`<template>`: `@state n: number = 0`, `@vars { rows: any[] = [] }`, `@props { name: string = 'x' }`, `@use path as Name`, `@const [a, b] = useState(0), c = 1;`. `@var` is an alias of `@vars`. `@extends __layout__ + 'app'` also works without parentheses inside `<template>`.
 - Order declarations as: `@import`/`@use`, then inputs (`@props`), then `@state`/`@computed`, then `@const`/`@let`/`@asset`. Use `name: Type = value`; avoid `any`. Declare a view's inputs with `@props` on every view, components above all; `@vars` compiles to the same output and stays only in older views (switch it to `@props` when you edit one). Every declaration (`@import`, `@use`, `@props`, `@state`/`@computed`, `@const`/`@let`, `@asset`) goes at the top of the file, outside `<script>`; `<script setup>` holds only functions and lifecycle hooks, called from events or lifecycle, never while rendering the template (SSR refuses). Type all declarations when any is typed. Older views that declare inside the script still compile; when you edit one, move the whole block to the top.
-- `@viewtype page|layout|component` is optional and advisory (it changes no output): a view extended by another is a layout, one called directly by a handler is a page, one included by another view is a component (the default).
+- Do not write `@viewtype`: the role is inferred (a view extended by another is a layout, one rendered by a handler is a page, one included by another view is a component) and the directive changes no output. Old views that carry it still compile; drop it when editing them.
 
 Full standard: `docs/SAO_DECLARATION_STANDARD_2026-12-11.md` in the saola-ecosystem repo.

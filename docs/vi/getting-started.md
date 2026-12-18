@@ -38,7 +38,7 @@ Rồi để `saola:install` làm phần còn lại:
 cargo run -- saola:install
 ```
 
-Lệnh này tạo `src/saola.rs` (các context `web`, `app`, `mobile`, `api` và route `/`), một màn hình `.sao` và `app.css` cho mỗi context, tệp vỏ `resources/views/_system/app.html`, rồi bỏ route chào mừng của skeleton trên `/`. Nó không ghi đè tệp đã có. Trang web phải bọc trong `@pageStart … @pageEnd` để nằm trong tệp vỏ.
+Lệnh này tạo `src/saola.rs` (các context `web`, `app`, `mobile`, `api` và route `/`), một màn hình `.sao` và `app.css` cho mỗi context, tệp vỏ `resources/views/_system/app.html`, rồi bỏ route chào mừng của skeleton trên `/`. Nó không ghi đè tệp đã có. Layout gốc (`layouts/*`) và trang độc lập (`modules/*` không có `@extends`) tự động được bọc trong tệp vỏ khi biên dịch SSR.
 
 Phiên đăng nhập của skeleton nằm trong database: bật Postgres, đặt `DATABASE_URL` trong `.env` (ví dụ `postgres://postgres:matkhau@127.0.0.1:5432/laravel?sslmode=disable`), rồi `cargo run -- migrate`.
 
@@ -102,7 +102,6 @@ Mọi context dưới `resources/saola/{context}/` tuân theo cùng một quy ư
       app/
       assets/css/app.css
       views/modules/...
-      lang/
   ```
 - **Theme cài đặt trong admin (`admin-theme`)** — khi quản trị viên cài hoặc chuyển theme lúc runtime qua `theme.manifest.json`.
 
@@ -125,12 +124,12 @@ cargo run -- saola:platform:init
 ### Ranh giới quyền chỉnh sửa (File của bạn vs Code sinh tự động)
 
 - **File do bạn quản lý (lệnh `saola:platform:init` và `saola:build` KHÔNG BAO GIỜ ghi đè khi đã tồn tại trừ khi có `--force`)**:
-  - `platforms/ios/Info.plist`, `platforms/ios/Info.macos.plist`, `platforms/ios/SaolaNativeApp.swift`
+  - `platforms/apple/` (Xcode project, `*.xcconfig`, `Info.plist`, `SaolaNativeApp.swift`)
   - `platforms/android/settings.gradle.kts`, `build.gradle.kts`, `app/build.gradle.kts`, `AndroidManifest.xml`, `SaolaNativeActivity.kt`, `local.properties`
   - `platforms/tauri/src-tauri/` (`tauri.conf.json`, `icons/`, `Cargo.toml`, `src/`)
-  - `platforms/electron/main.mjs`
+  - `platforms/electron/` (`package.json`, `main.mjs`)
 - **Thư mục do compiler sinh ra (được ghi đè mỗi lần build — không sửa tay)**:
-  - `platforms/ios/generated/*.swift`
+  - `platforms/apple/generated/*.swift`
   - `platforms/android/generated/*.kt`
   - `platforms/web/generated/**`
 
@@ -192,7 +191,7 @@ SAOLA_DIST_API_URL=https://api.example.com cargo run -- saola:build all --releas
 cargo run -- saola:build desktop --release                 # -> build/desktop/ (.dmg/.app, .msi/.exe, .deb/.AppImage/.rpm)
 cargo run -- saola:build ios --platform macos --release    # -> build/macos/<App>.app + <App>.dmg
 cargo run -- saola:build android --release                 # -> build/android/<App>.apk
-cargo run -- saola:build ios --device --release            # -> build/ios/<App>.ipa (cần biến môi trường ký số Apple)
+cargo run -- saola:build ios --device --release            # -> build/ios/<App>.ipa (cần team id để có .ipa đã ký)
 ```
 
 ### Tự động hóa build cho cả macOS, Windows và Linux bằng CI
@@ -209,6 +208,6 @@ Lệnh `saola:ci:init` tạo sẵn `.github/workflows/saola-release.yml` chạy 
 
 1. **Thay bộ icon app**: trong `platforms/tauri/src-tauri/icons/`, `platforms/android/app/src/main/res/`, và `Assets.xcassets` / `Info.plist` cho Apple.
 2. **Ký số phát hành (Code Signing)**:
-   - **iOS / macOS**: cung cấp `SAOLA_SIGN_IDENTITY` và `SAOLA_IOS_PROVISION_PROFILE` khi chạy `saola:build ... --device --release`; chạy `xcrun notarytool` cho `.dmg` nếu phát hành ngoài Mac App Store.
-   - **Android**: cấu hình keystore release (`signingConfigs`) trong `platforms/android/app/build.gradle.kts` (chạy thêm `:app:bundleRelease` nếu nộp `.aab` lên Google Play).
+   - **iOS / macOS**: chép `platforms/apple/Signing.example.xcconfig` thành `Signing.xcconfig` (đã gitignore) rồi điền team, hoặc đặt `SAOLA_APPLE_TEAM_ID`; cũng có thể mở project bằng Xcode. Phát hành ngoài Mac App Store thì chạy `xcrun notarytool` cho `.dmg`.
+   - **Android**: chép `platforms/android/keystore.properties.example` thành `keystore.properties` (đã gitignore), hoặc đặt các biến `SAOLA_ANDROID_*`. `--release` tạo cả `.apk` và `.aab` để nộp Google Play.
    - **Windows**: thêm thông tin chứng chỉ ký số trong `platforms/tauri/src-tauri/tauri.conf.json`.

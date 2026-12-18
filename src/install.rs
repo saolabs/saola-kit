@@ -81,13 +81,7 @@ fn install(root: &Path) -> Result<Vec<String>, String> {
     write_new(root, "src/saola.rs", include_str!("../assets/install/saola.rs.stub"), &mut log)?;
     for context in CONTEXTS {
         let view = include_str!("../assets/install/home.sao.stub");
-        // Only the server-rendered context sits inside the HTML shell; app and mobile builds bring their own.
-        let view = if context == "web" {
-            view.replacen("<template>\n", "<template>\n    @pageStart\n", 1).replacen("</template>", "    @pageEnd\n</template>", 1)
-        } else {
-            view.to_owned()
-        };
-        write_new(root, &format!("resources/saola/{context}/views/modules/home/index.sao"), &view, &mut log)?;
+        write_new(root, &format!("resources/saola/{context}/views/modules/home/index.sao"), view, &mut log)?;
         write_new(root, &format!("resources/saola/{context}/assets/css/app.css"), include_str!("../assets/install/app.css.stub"), &mut log)?;
     }
     write_new(root, "resources/views/_system/app.html", include_str!("../assets/install/shell.html.stub"), &mut log)?;
@@ -126,7 +120,7 @@ mod tests {
         assert!(fs::read_to_string(root.join("src/lib.rs")).unwrap().starts_with("mod saola;\n"));
         assert!(!fs::read_to_string(root.join("src/routes/web.rs")).unwrap().contains("welcome"));
         let view = |context: &str| fs::read_to_string(root.join(format!("resources/saola/{context}/views/modules/home/index.sao"))).unwrap();
-        assert!(view("web").contains("@pageStart") && view("web").contains("@pageEnd"));
+        assert!(!view("web").contains("@pageStart") && !view("web").contains("@pageEnd"));
         assert!(!view("mobile").contains("@pageStart"));
 
         fs::write(root.join("src/saola.rs"), "// mine\n").unwrap();

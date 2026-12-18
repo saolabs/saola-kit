@@ -1,0 +1,187 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		A0A0A0A0A0A0A0A0A0A00011 = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A00005; };
+		A0A0A0A0A0A0A0A0A0A00012 = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A00006; };
+		A0A0A0A0A0A0A0A0A0A00013 = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A00007; };
+		A0A0A0A0A0A0A0A0A0A00014 = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A00008; };
+		A0A0A0A0A0A0A0A0A0A00015 = {isa = PBXBuildFile; productRef = A0A0A0A0A0A0A0A0A0A00017; };
+		A0A0A0A0A0A0A0A0A0A00004 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "{{EXEC}}.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A0A0A0A0A0A0A0A0A0A00005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaolaNativeApp.swift; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A00006 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A00007 = {isa = PBXFileReference; lastKnownFileType = folder; path = fonts; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A00008 = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A00009 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A0000A = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.macos.plist; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A0000B = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A0000C = {isa = PBXFileSystemSynchronizedRootGroup; path = generated; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A00002 = {
+			isa = PBXGroup;
+			children = (
+				A0A0A0A0A0A0A0A0A0A00005,
+				A0A0A0A0A0A0A0A0A0A0000C,
+				A0A0A0A0A0A0A0A0A0A00006,
+				A0A0A0A0A0A0A0A0A0A00007,
+				A0A0A0A0A0A0A0A0A0A00008,
+				A0A0A0A0A0A0A0A0A0A00009,
+				A0A0A0A0A0A0A0A0A0A0000A,
+				A0A0A0A0A0A0A0A0A0A0000B,
+				A0A0A0A0A0A0A0A0A0A00003,
+			);
+			sourceTree = "<group>";
+		};
+		A0A0A0A0A0A0A0A0A0A00003 = {
+			isa = PBXGroup;
+			children = (
+				A0A0A0A0A0A0A0A0A0A00004,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A0A0A0A0A0A0A0A0A0A0000D = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A0A0A0A0A0A0A0A0A0A00019;
+			buildPhases = (
+				A0A0A0A0A0A0A0A0A0A0000E,
+				A0A0A0A0A0A0A0A0A0A0000F,
+				A0A0A0A0A0A0A0A0A0A00010,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A0A0A0A0A0A0A0A0A0A0000C,
+			);
+			name = "{{EXEC}}";
+			packageProductDependencies = (
+				A0A0A0A0A0A0A0A0A0A00017,
+			);
+			productName = "{{EXEC}}";
+			productReference = A0A0A0A0A0A0A0A0A0A00004;
+			productType = "com.apple.product-type.application";
+		};
+		A0A0A0A0A0A0A0A0A0A00001 = {
+			isa = PBXProject;
+			buildConfigurationList = A0A0A0A0A0A0A0A0A0A00018;
+			mainGroup = A0A0A0A0A0A0A0A0A0A00002;
+			packageReferences = (
+				A0A0A0A0A0A0A0A0A0A00016,
+			);
+			productRefGroup = A0A0A0A0A0A0A0A0A0A00003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A0A0A0A0A0A0A0A0A0A0000D,
+			);
+		};
+		A0A0A0A0A0A0A0A0A0A0000E = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+				A0A0A0A0A0A0A0A0A0A00011,
+			);
+		};
+		A0A0A0A0A0A0A0A0A0A0000F = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				A0A0A0A0A0A0A0A0A0A00015,
+			);
+		};
+		A0A0A0A0A0A0A0A0A0A00010 = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+				A0A0A0A0A0A0A0A0A0A00012,
+				A0A0A0A0A0A0A0A0A0A00013,
+				A0A0A0A0A0A0A0A0A0A00014,
+			);
+		};
+		A0A0A0A0A0A0A0A0A0A0001A = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A0A0A0A0A0A0A0A0A0A0000B;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A0A0A0A0A0A0A0A0A0A0001B = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A0A0A0A0A0A0A0A0A0A0000B;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		A0A0A0A0A0A0A0A0A0A0001C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=macosx*]" = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphone*]" = AppIcon.icns;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				"INFOPLIST_FILE[sdk=macosx*]" = Info.macos.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A0A0A0A0A0A0A0A0A0A0001D = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=macosx*]" = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphone*]" = AppIcon.icns;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				"INFOPLIST_FILE[sdk=macosx*]" = Info.macos.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A0A0A0A0A0A0A0A0A0A00018 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A0A0A0A0A0A0A0A0A0A0001A,
+				A0A0A0A0A0A0A0A0A0A0001B,
+			);
+			defaultConfigurationName = Release;
+		};
+		A0A0A0A0A0A0A0A0A0A00019 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A0A0A0A0A0A0A0A0A0A0001C,
+				A0A0A0A0A0A0A0A0A0A0001D,
+			);
+			defaultConfigurationName = Release;
+		};
+		A0A0A0A0A0A0A0A0A0A00016 = {isa = XCLocalSwiftPackageReference; relativePath = SaolaPackages; };
+		A0A0A0A0A0A0A0A0A0A00017 = {isa = XCSwiftPackageProductDependency; productName = SaolaPackages; };
+	};
+	rootObject = A0A0A0A0A0A0A0A0A0A00001;
+}

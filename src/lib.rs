@@ -8,6 +8,10 @@ mod config_cmd;
 mod install;
 #[cfg(feature = "cli")]
 pub mod platform;
+#[cfg(feature = "cli")]
+pub mod ui_libs;
+#[cfg(feature = "cli")]
+pub mod xcode;
 #[cfg(feature = "context")]
 pub mod context;
 #[cfg(feature = "envelope")]
@@ -49,7 +53,7 @@ use context::{ContextRegistry, ContextSpec, RouteEntry, SharedRouteIndex};
 #[cfg(feature = "envelope")]
 use envelope::ClientShare;
 #[cfg(feature = "i18n")]
-use i18n::{ClientCatalogs, LanguageStore, MemoryLanguageStore, ScopeDefinition, TextResolver};
+use i18n::{ClientCatalogs, FileLanguageStore, LanguageStore, ScopeDefinition, TextResolver};
 #[cfg(feature = "module")]
 use module::{ModuleRegistry, SaolaModule};
 
@@ -213,20 +217,20 @@ impl ServiceProvider for SaolaServiceProvider {
         #[cfg(feature = "i18n")]
         #[allow(unused_variables)]
         let text_resolver = {
-            let store: Arc<dyn LanguageStore> = self
-                .language_store
-                .clone()
-                .unwrap_or_else(|| Arc::new(MemoryLanguageStore::new()));
+            #[cfg(feature = "context")]
+            let contexts: Vec<String> = self.context_registry.contexts().iter().map(|c| c.slug.clone()).collect();
+            #[cfg(not(feature = "context"))]
+            let contexts: Vec<String> = Vec::new();
+            // Default: the project's `lang/` (`lang/<locale>/<context>.json` is the `<context>.*` branch).
+            let store: Arc<dyn LanguageStore> = self.language_store.clone().unwrap_or_else(|| {
+                Arc::new(FileLanguageStore::new(app.config().app.base_path.join("lang")))
+            });
             let resolver = TextResolver::new(
                 store,
                 saola_config.default_locale,
                 saola_config.fallback_locale,
             );
             // Each context is an implicit scope: its client receives the `<context>.*` subtree of the catalog.
-            #[cfg(feature = "context")]
-            let contexts: Vec<String> = self.context_registry.contexts().iter().map(|c| c.slug.clone()).collect();
-            #[cfg(not(feature = "context"))]
-            let contexts: Vec<String> = Vec::new();
             let catalogs = ClientCatalogs::new(resolver.clone(), self.language_scopes.clone()).with_contexts(contexts);
             let resolver_arc = Arc::new(resolver.clone());
             app.instance(resolver);

@@ -40,7 +40,7 @@ Then let `saola:install` do the rest:
 cargo run -- saola:install
 ```
 
-It writes `src/saola.rs` (the `web`, `app`, `mobile` and `api` contexts and the `/` route), one `.sao` screen and an `app.css` per context, the HTML shell `resources/views/_system/app.html`, and removes the skeleton's welcome route on `/`. Existing files are never overwritten. A web page sits inside the shell when its template is wrapped in `@pageStart … @pageEnd`.
+It writes `src/saola.rs` (the `web`, `app`, `mobile` and `api` contexts and the `/` route), one `.sao` screen and an `app.css` per context, the HTML shell `resources/views/_system/app.html`, and removes the skeleton's welcome route on `/`. Existing files are never overwritten. Web root layouts (`layouts/*`) and standalone pages (`modules/*` without `@extends`) are wrapped inside `resources/views/_system/app.html` automatically during SSR compilation.
 
 The skeleton keeps sessions in the database: start Postgres, set `DATABASE_URL` in `.env` (for example `postgres://postgres:secret@127.0.0.1:5432/laravel?sslmode=disable`), then `cargo run -- migrate`.
 
@@ -104,7 +104,6 @@ Every context under `resources/saola/{context}/` follows one canonical layout (s
       app/
       assets/css/app.css
       views/modules/...
-      lang/
   ```
 - **Admin-managed theme (`admin-theme`)** — when admins install or switch themes at runtime via `theme.manifest.json`.
 
@@ -127,12 +126,12 @@ cargo run -- saola:platform:init
 
 - **Safe to customize (never overwritten by `saola:platform:init` or `saola:build`)**:
   - `sao.config.json` (except `tauri.conf.json` metadata synced only when `--force` / initial setup)
-  - `platforms/ios/Info.plist`, `platforms/ios/Info.macos.plist`, `platforms/ios/SaolaNativeApp.swift`
+  - `platforms/apple/` (Xcode project, `*.xcconfig`, `Info.plist`, `SaolaNativeApp.swift`)
   - `platforms/android/settings.gradle.kts`, `platforms/android/build.gradle.kts`, `platforms/android/app/build.gradle.kts`, `AndroidManifest.xml`, `SaolaNativeActivity.kt`, `local.properties`
   - `platforms/tauri/src-tauri/` (`tauri.conf.json`, `icons/`, `Cargo.toml`, `src/`)
-  - `platforms/electron/main.mjs`
+  - `platforms/electron/` (`package.json`, `main.mjs`)
 - **Compiler-owned (rebuilt on every build — do not edit by hand)**:
-  - `platforms/ios/generated/*.swift`
+  - `platforms/apple/generated/*.swift`
   - `platforms/android/generated/*.kt`
   - `platforms/web/generated/**`
 
@@ -194,7 +193,7 @@ SAOLA_DIST_API_URL=https://api.example.com cargo run -- saola:build all --releas
 cargo run -- saola:build desktop --release                 # -> build/desktop/ (.dmg/.app, .msi/.exe, .deb/.AppImage/.rpm)
 cargo run -- saola:build ios --platform macos --release    # -> build/macos/<App>.app + <App>.dmg
 cargo run -- saola:build android --release                 # -> build/android/<App>.apk
-cargo run -- saola:build ios --device --release            # -> build/ios/<App>.ipa (requires signing env vars)
+cargo run -- saola:build ios --device --release            # -> build/ios/<App>.ipa (a team id is needed for a signed .ipa)
 ```
 
 ### Automated Builds for macOS, Windows, and Linux
@@ -211,6 +210,6 @@ git tag v1.0.0 && git push --tags
 
 1. **App icons**: replace default icons under `platforms/tauri/src-tauri/icons/`, `platforms/android/app/src/main/res/`, and your Apple `Assets.xcassets` / `Info.plist`.
 2. **Code signing & notarization**:
-   - **iOS / macOS**: export `SAOLA_SIGN_IDENTITY` and `SAOLA_IOS_PROVISION_PROFILE` before running `saola:build ... --device --release`; notarize `.dmg` with `xcrun notarytool` for distribution outside the Mac App Store.
-   - **Android**: configure release `signingConfigs` in `platforms/android/app/build.gradle.kts` (and run `:app:bundleRelease` when uploading `.aab` to Google Play).
+   - **iOS / macOS**: copy `platforms/apple/Signing.example.xcconfig` to `Signing.xcconfig` (git-ignored) and set the team, or set `SAOLA_APPLE_TEAM_ID`; you can also open the project in Xcode. Notarize the `.dmg` with `xcrun notarytool` for distribution outside the Mac App Store.
+   - **Android**: copy `platforms/android/keystore.properties.example` to `keystore.properties` (git-ignored), or set the `SAOLA_ANDROID_*` variables. `--release` builds the `.apk` and the `.aab` for Google Play.
    - **Windows**: configure certificate signing in `platforms/tauri/src-tauri/tauri.conf.json`.

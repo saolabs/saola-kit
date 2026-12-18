@@ -1,0 +1,8 @@
+// Chép thành Signing.xcconfig (đã nằm trong .gitignore) rồi điền. Không commit.
+DEVELOPMENT_TEAM = ABCDE12345
+// Ký thủ công (phát hành): bỏ chú thích
+// CODE_SIGN_STYLE = Manual
+// CODE_SIGN_IDENTITY = Apple Distribution
+// CODE_SIGN_IDENTITY[sdk=macosx*] = Developer ID Application
+// PROVISIONING_PROFILE_SPECIFIER = My App Store Profile
+// CODE_SIGN_ENTITLEMENTS = App.entitlements

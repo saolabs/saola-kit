@@ -52,14 +52,20 @@ struct EnvelopeBody<T> {
     view: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     auth: Option<ClientAuthProjection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    locale: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    site: Option<serde_json::Value>,
 }
 
-/// Standard Saola JSON response envelope: `{ data, view?, auth? }` with `X-Saola-Envelope: 1`.
+/// Standard Saola JSON response envelope: `{ data, view?, auth?, locale?, site? }` with `X-Saola-Envelope: 1`.
 #[derive(Debug, Clone)]
 pub struct Envelope<T> {
     data: T,
     view: Option<String>,
     auth: Option<ClientAuthProjection>,
+    locale: Option<String>,
+    site: Option<serde_json::Value>,
     status: StatusCode,
     view_revision: Option<String>,
     language_revision: Option<String>,
@@ -72,6 +78,8 @@ impl<T: Serialize> Envelope<T> {
             data,
             view: None,
             auth: None,
+            locale: None,
+            site: None,
             status: StatusCode::OK,
             view_revision: None,
             language_revision: None,
@@ -102,6 +110,19 @@ impl<T: Serialize> Envelope<T> {
         self
     }
 
+    /// Interface language of the page. A client that never reloads a document (a native app) switches its texts to it,
+    /// as a browser does when a language link reloads the page.
+    pub fn locale(mut self, locale: impl Into<String>) -> Self {
+        self.locale = Some(locale.into());
+        self
+    }
+
+    /// The page's `__site` (public settings that follow the language: route prefix, URLs), for the same clients.
+    pub fn site(mut self, site: serde_json::Value) -> Self {
+        self.site = Some(site);
+        self
+    }
+
     pub fn view_revision(mut self, revision: impl Into<String>) -> Self {
         self.view_revision = Some(revision.into());
         self
@@ -124,6 +145,8 @@ impl<T: Serialize> IntoResponse for Envelope<T> {
             data: self.data,
             view: self.view,
             auth: self.auth,
+            locale: self.locale,
+            site: self.site,
         };
 
         let mut response = Json(body)
@@ -337,6 +360,9 @@ impl<T: Serialize> PageResponse<T> {
             data: &self.data,
             view: Some(self.view_key.clone()),
             auth: self.auth.clone(),
+            // the document already carries its language and `__site`
+            locale: None,
+            site: None,
         });
 
         let boot_json = match &self.boot_config {

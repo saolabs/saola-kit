@@ -189,6 +189,10 @@ otherwise the `_system.app` shell the client fills. `APP_CONFIGS` is assembled h
 (static paths before parameterised ones), host links, view-name prefixes (`system_prefixes`), the language catalog of the
 context and `ssrData` for every view of the `@extends` chain. An SPA request (`wants_saola_json`) gets the JSON envelope.
 
+Translations belong to the project: `lang/<locale>/<context>.json` is the `<context>.*` branch, and each context's client
+gets only its own branch. `SaolaServiceProvider` reads `<project>/lang` by default; `with_language_store` replaces it
+only for another source (database, memory).
+
 `ContextSpec::json_only()` makes every route of a context answer JSON, errors included (a guest gets `401`, not a redirect),
 for an API context mounted in the web group to keep the session. `AuthClientConfig` / `AuthState` describe the client's
 `authClient` (Standard Auth API v1).

@@ -1,0 +1,10 @@
+local.properties
+keystore.properties
+*.jks
+*.keystore
+.gradle/
+.kotlin/
+build/
+app/build/
+# saola:build viết lại (chứa đường dẫn của máy)
+saola-ui-libraries.*.kts

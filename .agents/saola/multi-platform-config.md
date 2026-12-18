@@ -58,18 +58,18 @@ cargo run -- saola:app:target user android --context mobile --engine compose
 cargo run -- saola:config:show
 npx sao-dist --app main:desktop --mode app
 
-# 6. Auto-scaffold missing platform config files (iOS/macOS Info.plist, Android Gradle/Manifest/Activity, Electron) & build
+# 6. Auto-scaffold missing platform config files (Xcode project, Android Gradle project, Electron npm project) & build
 cargo run -- saola:platform:init
 cargo run -- saola:build all                  # Build every enabled target compatible with host OS
 cargo run -- saola:build main:desktop         # Tauri build + collect .dmg/.msi/.exe/.deb/.AppImage/.rpm -> build/desktop/
 cargo run -- saola:build main:ios             # SwiftUI iOS simulator .app -> build/ios/
-cargo run -- saola:build main:ios --device    # SwiftUI iOS device .app + .ipa -> build/ios/ (needs SAOLA_SIGN_IDENTITY)
+cargo run -- saola:build main:ios --device    # xcodebuild archive (+ .ipa with a team id) -> build/ios/; signing: native.md
 cargo run -- saola:build main:ios --platform macos  # SwiftUI macOS .app + .dmg -> build/macos/
-cargo run -- saola:build main:android         # Compose Android .apk -> build/android/
+cargo run -- saola:build main:android         # Compose Android .apk (+ .aab with --release) -> build/android/
 cargo run -- saola:ci:init                    # Generate .github/workflows/saola-release.yml for macOS/Windows/Linux
 ```
 
-`saola:platform:init` and `saola:build` create missing platform configuration files automatically (and initialize `sao.config.json` with the `default` preset if absent) **without ever overwriting** user-edited files such as `platforms/ios/Info.plist`, `platforms/android/app/build.gradle.kts`, or `platforms/tauri/src-tauri/tauri.conf.json`. Only compiler output under `platforms/*/generated/` is overwritten on every build. Pass `--no-installer` to skip `.dmg`/`.ipa` packaging during rapid local iteration.
+`saola:platform:init` and `saola:build` create missing platform configuration files automatically (and initialize `sao.config.json` with the `default` preset if absent) **without ever overwriting** user-edited files such as `platforms/apple/Info.plist`, `platforms/android/app/build.gradle.kts`, or `platforms/tauri/src-tauri/tauri.conf.json`. Only compiler output under `platforms/*/generated/` is overwritten on every build. Pass `--no-installer` to skip `.dmg`/`.ipa` packaging during rapid local iteration.
 
 ## Choosing the right direction from user requirements
 
@@ -86,3 +86,5 @@ cargo run -- saola:ci:init                    # Generate .github/workflows/saola
 3. **Unique permanent `id` per app** (`user` vs `admin` must never share a bundle ID). Never rename a released `id`.
 4. **No hardcoded URLs/paths in `.sao`** (always `href('route.name')`); **no loose CSS outside `assets/`**.
 5. **Keep server exports aligned**: register every client context in `src/app.rs` so `cargo run -- saola:export-dist` exports them.
+
+Signing keys, release builds and what the static desktop builds need from the server: [native.md](native.md).

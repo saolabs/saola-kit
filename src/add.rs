@@ -9,22 +9,29 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::config_cmd::{ensure_config_file, resolve_target_shorthand};
-use crate::platform::{electron_main_source, relative_path, scaffold_target, sync_tauri_config};
+use crate::platform::{electron_main_source, electron_package_json, relative_path, scaffold_target, sync_tauri_config};
 
+
+fn configured_native(cfg: &serde_json::Value) -> Result<Vec<crate::config_cmd::ResolvedTarget>, String> {
+    let targets = crate::config_cmd::resolve_all_apps(cfg)?;
+    if targets.iter().any(|t| t.engine == "tauri") {
+        return Ok(Vec::new());
+    }
+    Ok(targets.into_iter().filter(|t| matches!(t.engine.as_str(), "native" | "swiftui" | "compose")).collect())
+}
 
 /// What a target is for, shown by `saola:add` with no argument.
 const TARGETS: &[(&str, &str)] = &[
     ("web", "Pages in a browser: server-rendered, and a static SPA built with sao-dist"),
     ("electron", "A desktop app in Electron (platforms/electron) around the same build; needs only Node; includes web"),
-    ("native", "A desktop app in Tauri (platforms/tauri) with keychain-backed login; includes web"),
-    ("ios", "The Tauri project for iOS (needs Xcode); includes native"),
-    ("android", "The Tauri project for Android (needs JDK 17, Android SDK and NDK); includes native"),
+    ("native", "Configured native platforms (preset native), otherwise Tauri; includes web"),
+    ("ios", "SwiftUI or Tauri for iOS (needs Xcode); includes native"),
+    ("android", "Compose or Tauri for Android (needs JDK 17, Android SDK and NDK); includes native"),
 ];
 
 /// Tauri project: `tauri init` puts the Rust crate in `src-tauri/`.
 const TAURI_DIR: &str = "platforms/tauri";
 const TAURI_CRATE: &str = "platforms/tauri/src-tauri";
-const ELECTRON_MAIN: &str = "platforms/electron/main.mjs";
 /// The built site each shell loads. A shell talks to the API across origins (absolute `apiUrl`, Bearer), so it has its own dist,
 /// built from `sao.dist.<shell>.json` with `outDir` `build/<shell>`; `sao-dist` writes it to `<outDir>/<context>`.
 const TAURI_DIST: &str = "build/tauri/web";
@@ -113,21 +120,10 @@ pub fn plan(targets: &[&str], app: &str) -> Vec<Step> {
                         .skip_if_in("package.json", "\"vite\":"),
                 );
             }
-            "electron" => {
-                steps.push(
-                    Step::new(
-                        ".",
-                        "npm",
-                        &["install", "-D", "electron", "electron-builder", "@saolabs/electron"],
-                        "Electron shell: app:// origin, safeStorage token vault, packaging",
-                    )
-                    .skip_if_in("package.json", "\"@saolabs/electron\""),
-                );
-                steps.push(
-                    Step::new(".", "npm", &["pkg", "set", &format!("main={ELECTRON_MAIN}")], "Electron starts from platforms/electron")
-                        .skip_if_in("package.json", ELECTRON_MAIN),
-                );
-            }
+            "electron" => steps.push(
+                Step::new("platforms/electron", "npm", &["install"], "Electron, electron-builder and @saolabs/electron for the shell project")
+                    .skip_if_in("node_modules/.package-lock.json", "node_modules/@saolabs/electron"),
+            ),
             "native" => {
                 steps.push(
                     Step::new(".", "npm", &["install", "-D", "@tauri-apps/cli"], "Tauri CLI to build desktop and mobile apps")
@@ -180,7 +176,7 @@ pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
         notes.push("android: needs JDK 17, the Android SDK and NDK (JAVA_HOME, ANDROID_HOME, NDK_HOME); build with `npm run tauri -- android build`");
     }
     if targets.contains(&"electron") {
-        notes.push("electron: serve the sao-dist output from app://saola and allow that origin in the API's CORS (see @saolabs/builder docs/STANDALONE_DIST.md); build the shell's dist into build/electron (sao-dist with outDir build/electron; the entry point loads build/electron/web)");
+        notes.push("electron: serve the sao-dist output from app://saola and allow that origin in the API's CORS (see @saolabs/builder docs/STANDALONE_DIST.md); build the shell's dist into build/electron (sao-dist with outDir build/electron), then `npm run start` or `npm run dist` in platforms/electron");
     }
     notes
 }
@@ -225,9 +221,6 @@ fn app_name(root: &Path) -> String {
         .find_map(|l| l.trim().strip_prefix("name").and_then(|r| r.trim_start().strip_prefix('=')).map(|v| v.trim().trim_matches('"').to_owned()))
         .unwrap_or_else(|| "app".into())
 }
-
-/// Entry point of the Electron shell: loads the built site. Written once, never overwritten.
-const ELECTRON_MAIN_SOURCE: &str = "import { startSaolaApp } from '@saolabs/electron';\nimport { fileURLToPath } from 'node:url';\n\n// The sao-dist output; SAOLA_DIST=<path> overrides it.\nstartSaolaApp({ dist: process.env.SAOLA_DIST || fileURLToPath(new URL('../../build/electron/web', import.meta.url)) });\n";
 
 /// Install the libraries and platform projects a delivery target needs (`web`, `electron`, `native`, `ios`, `android`); with no target, list them.
 #[command("saola:add")]
@@ -278,10 +271,15 @@ async fn add(
     let ios_native = targets.iter().any(|t| t == "ios") && target_engine("ios").as_deref() == Some("swiftui");
     let android_native = targets.iter().any(|t| t == "android") && target_engine("android").as_deref() == Some("compose");
 
+    let platforms = if engine.is_none() && targets.iter().any(|t| t == "native") && cfg.get("apps").is_some() {
+        configured_native(&cfg).map_err(laravel::Error::msg)?
+    } else {
+        Vec::new()
+    };
     let mut wanted: Vec<&'static str> = Vec::new();
     for step_target in requested {
         if step_target == "native"
-            && !targets.iter().any(|t| t == "native")
+            && (!platforms.is_empty() || !targets.iter().any(|t| t == "native"))
             && (!targets.iter().any(|t| t == "ios") || ios_native)
             && (!targets.iter().any(|t| t == "android") || android_native)
         {
@@ -294,6 +292,32 @@ async fn add(
     }
 
     let mut failed = Vec::new();
+    // the shell's package.json must exist before `npm install` runs in it
+    if wanted.contains(&"electron") {
+        let desktop = resolve_target_shorthand(&cfg, "desktop").ok();
+        let configured = desktop.as_ref().filter(|t| t.engine == "electron");
+        let plat = configured.map_or("platforms/electron", |t| t.platform_dir.trim_end_matches('/')).to_owned();
+        let dist = configured.map_or_else(|| "build/electron/web".to_owned(), |t| format!("{}/{}", t.out_dir, t.context));
+        let dist_rel = relative_path(Path::new(&plat), Path::new(&dist));
+        let out_rel = relative_path(Path::new(&plat), Path::new("build/electron-installers"));
+        let name = desktop.as_ref().map_or_else(|| app_name(root), |t| t.name.clone());
+        let id = desktop.as_ref().map_or_else(|| "com.example.app".to_owned(), |t| t.id.clone());
+        for (file, content) in [
+            ("main.mjs", electron_main_source(&dist_rel)),
+            ("package.json", electron_package_json(&name, &id, &dist_rel, &out_rel)),
+            (".gitignore", "node_modules/\n".to_owned()),
+        ] {
+            let rel = format!("{plat}/{file}");
+            let path = root.join(&rel);
+            if path.exists() {
+                console.line(format!("  ✓ already there: {rel}"));
+            } else if dry_run {
+                console.step(format!("write {rel}  — Electron shell project"));
+            } else if let Err(e) = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, content)) {
+                failed.push(format!("write {rel} ({e})"));
+            }
+        }
+    }
     for step in plan(&wanted, &app_name(root)) {
         if already_done(root, &step) {
             console.line(format!("  ✓ already there: {}", step.command_line()));
@@ -335,33 +359,21 @@ async fn add(
         let _ = sync_tauri_config(root, &desktop_target, true);
     }
 
-    if wanted.contains(&"electron") {
-        let resolved_electron = resolve_target_shorthand(&cfg, "desktop")
-            .ok()
-            .filter(|t| t.engine == "electron");
-        let main_rel = resolved_electron
-            .as_ref()
-            .map(|t| format!("{}/main.mjs", t.platform_dir.trim_end_matches('/')))
-            .unwrap_or_else(|| ELECTRON_MAIN.to_owned());
-        let main = root.join(&main_rel);
-        if main.exists() {
-            console.line(format!("  ✓ already there: {main_rel}"));
-        } else if dry_run {
-            console.step(format!("write {main_rel}  — Electron entry point"));
-        } else {
-            let source = resolved_electron.as_ref().map_or_else(
-                || ELECTRON_MAIN_SOURCE.to_owned(),
-                |t| {
-                    let rel = relative_path(
-                        Path::new(&t.platform_dir),
-                        Path::new(&t.out_dir).join(&t.context).as_path(),
-                    );
-                    electron_main_source(&rel)
-                },
-            );
-            if let Err(e) = main.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&main, source)) {
-                failed.push(format!("write {main_rel} ({e})"));
+    let mut seen = std::collections::BTreeSet::new();
+    for target in platforms {
+        if !seen.insert((target.engine.clone(), target.platform_dir.clone())) {
+            continue;
+        }
+        match scaffold_target(root, &cfg, &target, false, dry_run) {
+            Ok(report) => {
+                for path in report.created {
+                    console.line(format!("  + {path}"));
+                }
+                for note in report.notes {
+                    console.note("Note", note);
+                }
             }
+            Err(e) => failed.push(format!("scaffold {}:{} ({e})", target.app, target.target)),
         }
     }
 
@@ -370,15 +382,29 @@ async fn add(
             continue;
         }
         if let Ok(mut resolved) = resolve_target_shorthand(&cfg, name) {
-            if let Some(eng) = &engine {
-                resolved.engine = eng.clone();
-                if eng == "swiftui" && !resolved.platform_dir.ends_with("/ios") {
-                    resolved.platform_dir = "platforms/ios".into();
-                    resolved.out_dir = "platforms/ios/generated".into();
-                } else if eng == "compose" && !resolved.platform_dir.ends_with("/android") {
-                    resolved.platform_dir = "platforms/android".into();
-                    resolved.out_dir = "platforms/android/generated".into();
+            if let Some(eng) = &engine
+                && *eng != resolved.engine
+            {
+                // thư mục mặc định đi theo engine; `platformDir` người dùng khai riêng thì giữ
+                let folder = |e: &str| match e {
+                    "swiftui" => Some("apple"),
+                    "compose" => Some("android"),
+                    "tauri" => Some("tauri"),
+                    "electron" => Some("electron"),
+                    "native" => Some("desktop-native"),
+                    _ => None,
+                };
+                if let (Some(old), Some(new)) = (folder(&resolved.engine), folder(eng))
+                    && let Some(base) = resolved.platform_dir.strip_suffix(old)
+                    && resolved.out_dir == format!("{}/generated", resolved.platform_dir)
+                {
+                    resolved.platform_dir = format!("{base}{new}");
+                    resolved.out_dir = format!("{}/generated", resolved.platform_dir);
                 }
+                resolved.engine = eng.clone();
+            }
+            if !seen.insert((resolved.engine.clone(), resolved.platform_dir.clone())) {
+                continue;
             }
             match scaffold_target(root, &cfg, &resolved, false, dry_run) {
                 Ok(report) => {
@@ -417,6 +443,14 @@ mod tests {
     }
 
     #[test]
+    fn native_install_respects_configured_engines() {
+        for (preset, count) in [("default", 0), ("native", 5)] {
+            let cfg = crate::config_cmd::init_config(serde_json::json!({}), preset, None, None, None, false).unwrap();
+            assert_eq!(configured_native(&cfg).unwrap().len(), count);
+        }
+    }
+
+    #[test]
     fn electron_and_native_include_web_once() {
         assert_eq!(resolve(&["native".into(), "electron".into()]).unwrap(), ["web", "native", "electron"]);
         assert_eq!(resolve(&["android".into()]).unwrap(), ["web", "native", "android"]);
@@ -435,15 +469,9 @@ mod tests {
     }
 
     #[test]
-    fn electron_installs_the_scoped_package_and_skips_it_when_present() {
+    fn electron_installs_inside_its_own_project() {
         let steps = plan(&["electron"], "demo");
-        let step = steps.iter().find(|s| s.args.iter().any(|a| a.starts_with("@saolabs/electron"))).unwrap();
-        assert!(step.command_line().contains("@saolabs/electron"));
-        let dir = std::env::temp_dir().join(format!("saola-add-el-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("package.json"), r#"{"devDependencies":{"@saolabs/electron":"1"}}"#).unwrap();
-        assert!(already_done(&dir, step));
-        std::fs::remove_dir_all(dir).ok();
+        assert!(steps.iter().any(|s| s.dir == "platforms/electron" && s.command_line().ends_with("npm install")));
     }
 
     #[test]

@@ -16,12 +16,13 @@ Scaffold or reset `apps` and `defaults` in `sao.config.json` from a preset topol
 
 ```sh
 cargo run -- saola:config:init \
-  --preset <default|unified|split-mobile|per-platform|multi-app> \
+  --preset <default|native|unified|split-mobile|per-platform|multi-app> \
   [--name "App Title"] [--id com.acme.app] [--api-url URL] [--force] [--config sao.config.json]
 ```
 
 | Preset | Contexts created | Target mapping |
 | --- | --- | --- |
+| `native` | `web`, `app` | web (SSR), macOS/iOS (SwiftUI), Android (Compose), Windows/Linux (native Rust) |
 | `default` | `web` (`theme`), `app` (`standalone`) | `web -> web (ssr)`, `desktop -> app (tauri)`, `mobile -> app (tauri)` |
 | `unified` | `web` (`theme`) | `web -> web (ssr)`, `desktop -> web (tauri)`, `mobile -> web (tauri)` |
 | `split-mobile` | `web` (`theme`), `app` (`standalone`), `mobile` (`standalone`, extends `app`) | `desktop -> app (tauri)`, `mobile -> mobile (tauri)` |
@@ -61,7 +62,7 @@ Override one target on an app without touching other targets.
 
 ```sh
 cargo run -- saola:app:target <app> <target> \
-  [--context CTX] [--engine ssr|spa|tauri|electron|swiftui|compose] \
+  [--context CTX] [--engine ssr|spa|tauri|electron|swiftui|compose|native] \
   [--mode ssr|spa] [--id BUNDLE_ID] [--api-url URL] \
   [--out-dir DIR] [--platform-dir DIR] [--disable] [--config sao.config.json]
 ```
@@ -78,6 +79,8 @@ cargo run -- saola:config:show [app|app:target] [--json] [--config sao.config.js
 
 ### `saola:add`
 
+With the `native` preset, `saola:add native` scaffolds the configured native platforms. The default preset still uses Tauri.
+
 Install libraries, npm dependencies, and platform shells needed by delivery targets (`web`, `electron`, `native`, `ios`, `android`).
 
 ```sh
@@ -86,7 +89,7 @@ cargo run -- saola:add [targets...] [--engine swiftui|compose|tauri] [--dry-run]
 
 ### `saola:platform:init`
 
-Create missing platform configuration files (`Info.plist`, `Info.macos.plist`, `SaolaNativeApp.swift`, `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `app/build.gradle.kts`, `AndroidManifest.xml`, `SaolaNativeActivity.kt`, `local.properties`, `electron/main.mjs`, plus context view folders) without overwriting user-edited files unless `--force` is passed. Creates `sao.config.json` using the `default` preset if absent.
+Create the missing platform projects: an Xcode project, a Gradle project (with wrapper), an Electron npm project, signing examples and context view folders. Existing files are kept unless `--force` is passed. Creates `sao.config.json` using the `default` preset if absent.
 
 ```sh
 cargo run -- saola:platform:init [spec] [--force] [--dry-run] [--config sao.config.json]
@@ -112,7 +115,7 @@ cargo run -- saola:build [spec] \
 
 - `spec`: `all` (default), `<app>:all`, `web`, `desktop`, `ios`, `android`, `macos`, `windows`, `linux`, or `<app>:<target>`.
 - `--platform ios|macos`: build SwiftUI target for iOS Simulator (`ios`) or native macOS (`macos`).
-- `--device`: compile SwiftUI iOS for physical hardware (`iphoneos` SDK `arm64-apple-ios17.0`), embed `SAOLA_IOS_PROVISION_PROFILE` if set, and package `<ExecName>.ipa`.
+- `--device`: build for physical hardware with `xcodebuild`; add `--release` to archive. With a team id a signed `.ipa` is exported, otherwise the archive is unsigned and the build warns.
 - `--no-installer`: skip `.dmg` / `.ipa` packaging during fast local development.
 - `--codegen-only`: export runtime and generate `.swift`/`.kt`/dist files without native binary compilation.
 - `--skip-export`: reuse an existing `storage/saola/dist-runtime.json` without exporting routes.
@@ -179,11 +182,12 @@ cargo run -- saola:agents [--dir .agents/saola] [--force] [--dry-run]
 | `SAOLA_DIST_API_URL` | `sao.config.json`, `sao-dist` | Overrides the `api` origin baked into standalone desktop/mobile bundles |
 | `SAOLA_COMPILER` | `saola:build` | Explicit path to `rust-saoc` compiler binary |
 | `SAOLA_NATIVE_DIR` | `saola:platform:init`, `saola:build` | Path to local `saola-native` (`swift/`, `kotlin/saolanative/` and the desktop crate) |
-| `SAOLA_SWIFT_CACHE` | `saola:build` | Custom directory for compiled Swift `SaolaNative` intermediates |
-| `SAOLA_SWIFT_MODULE_CACHE` | `saola:build` | Custom Swift Clang/Swift module cache path |
+| `SAOLA_SWIFT_CACHE` | `saola:build` | Base folder of Xcode DerivedData |
+| `SAOLA_APPLE_TEAM_ID` | `saola:build` (SwiftUI) | Apple team id, overrides `Signing.xcconfig` |
 | `SAOLA_SIGN_IDENTITY` | `saola:build` (SwiftUI) | Apple code-signing identity (defaults to ad-hoc `-`) |
-| `SAOLA_IOS_PROVISION_PROFILE` | `saola:build --device` | `.mobileprovision` file embedded into iOS device `.app` / `.ipa` |
-| `SAOLA_IOS_ENTITLEMENTS` | `saola:build` (SwiftUI) | Entitlements `.plist` passed to `codesign --entitlements` |
+| `SAOLA_IOS_PROVISION_PROFILE` | `saola:build --device` | Provisioning profile **name** (no longer a file path) |
+| `SAOLA_IOS_ENTITLEMENTS` | `saola:build` (SwiftUI) | Entitlements file |
+| `SAOLA_ANDROID_KEYSTORE`, `SAOLA_ANDROID_STORE_PASSWORD`, `SAOLA_ANDROID_KEY_ALIAS`, `SAOLA_ANDROID_KEY_PASSWORD` | Gradle | Android release signing (or use `keystore.properties`) |
 | `SAOLA_GRADLE_BIN` | `saola:build` (Compose) | Explicit `gradle` / `gradlew` path |
 | `ANDROID_HOME` / `ANDROID_SDK_ROOT` | `saola:platform:init`, Gradle | Android SDK root written into `local.properties` |
 | `JAVA_HOME` | `saola:build` (Compose) | JDK 21/17 home (auto-detected on macOS/Linux if unset) |

@@ -1,7 +1,7 @@
 //! Platform config scaffolding (`saola:platform:init`) and unified native/dist build
 //! runner (`saola:build`) driven by `sao.config.json`.
 //!
-//! Creates missing platform project files (`platforms/ios`, `platforms/android`,
+//! Creates missing platform project files (`platforms/apple`, `platforms/android`,
 //! `platforms/tauri`, `platforms/electron`) without overwriting user-edited configs.
 
 use std::collections::BTreeSet;
@@ -314,7 +314,7 @@ const ANDROID_IC_LAUNCHER_BG_XML: &str = r##"<?xml version="1.0" encoding="utf-8
 </shape>
 "##;
 
-fn write_bytes_if_missing(
+pub(crate) fn write_bytes_if_missing(
     root: &Path,
     rel: &str,
     content: &[u8],
@@ -348,9 +348,8 @@ fn write_if_missing(
     write_bytes_if_missing(root, rel, content.as_bytes(), force, dry_run, report)
 }
 
-fn swift_ios_plist(target: &ResolvedTarget, exec_name: &str) -> String {
-    format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
+fn swift_ios_plist() -> String {
+    r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -386,47 +385,27 @@ fn swift_ios_plist(target: &ResolvedTarget, exec_name: &str) -> String {
 		<true/>
 	</dict>
 	<key>CFBundleIdentifier</key>
-	<string>{id}</string>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleExecutable</key>
-	<string>{exec}</string>
+	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleName</key>
-	<string>{name}</string>
+	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundleDisplayName</key>
-	<string>{name}</string>
+	<string>$(APP_DISPLAY_NAME)</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
-	<key>CFBundleSupportedPlatforms</key>
-	<array>
-		<string>iPhoneSimulator</string>
-	</array>
-	<key>MinimumOSVersion</key>
-	<string>17.0</string>
-	<key>CFBundleIcons</key>
-	<dict>
-		<key>CFBundlePrimaryIcon</key>
-		<dict>
-			<key>CFBundleIconFiles</key>
-			<array>
-				<string>AppIcon</string>
-			</array>
-		</dict>
-	</dict>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
 </dict>
 </plist>
-"#,
-        id = target.id,
-        exec = exec_name,
-        name = target.name
-    )
+"#
+    .to_owned()
 }
 
-fn swift_macos_plist(target: &ResolvedTarget, exec_name: &str) -> String {
-    format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
+fn swift_macos_plist() -> String {
+    r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -436,43 +415,37 @@ fn swift_macos_plist(target: &ResolvedTarget, exec_name: &str) -> String {
 		<true/>
 	</dict>
 	<key>CFBundleIdentifier</key>
-	<string>{id}</string>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleExecutable</key>
-	<string>{exec}</string>
+	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleName</key>
-	<string>{name}</string>
+	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundleDisplayName</key>
-	<string>{name}</string>
+	<string>$(APP_DISPLAY_NAME)</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
-	<key>CFBundleSupportedPlatforms</key>
-	<array>
-		<string>MacOSX</string>
-	</array>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
+	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 </dict>
 </plist>
-"#,
-        id = target.id,
-        exec = exec_name,
-        name = target.name
-    )
+"#
+    .to_owned()
 }
 
 fn swift_app_entry(exec_name: &str) -> String {
+    // `Main` suffix: an app named "Saola" would otherwise declare `SaolaApp`, hiding the runtime's `SaolaApp`.
     format!(
         r#"import SwiftUI
 import SaolaNative
 
 @main
-struct {exec_name}App: App {{
+struct {exec_name}Main: App {{
     init() {{
         SaolaGenerated.boot()
     }}
@@ -504,6 +477,7 @@ project(":saolanative").projectDir = if (!saolaNativeDir.isNullOrBlank()) {{
 }} else {{
     file("{saolanative_rel}")
 }}
+if (file("saola-ui-libraries.settings.gradle.kts").exists()) apply(from = "saola-ui-libraries.settings.gradle.kts")
 "#
     )
 }
@@ -517,12 +491,29 @@ const ANDROID_ROOT_BUILD_GRADLE: &str = r#"plugins {
 
 const ANDROID_GRADLE_PROPERTIES: &str = "org.gradle.jvmargs=-Xmx2g\nandroid.useAndroidX=true\n";
 
+const ANDROID_PROJECT_FILES: &[(&str, &[u8])] = &[
+    ("gradlew", include_bytes!("../assets/platforms/android/gradlew")),
+    ("gradlew.bat", include_bytes!("../assets/platforms/android/gradlew.bat")),
+    ("gradle/wrapper/gradle-wrapper.jar", include_bytes!("../assets/platforms/android/gradle-wrapper.jar")),
+    ("gradle/wrapper/gradle-wrapper.properties", include_bytes!("../assets/platforms/android/gradle-wrapper.properties")),
+    ("keystore.properties.example", include_bytes!("../assets/platforms/android/keystore.properties.example")),
+    (".gitignore", include_bytes!("../assets/platforms/android/gitignore")),
+];
+
 fn android_app_build_gradle(namespace: &str, app_id: &str) -> String {
     format!(
-        r#"plugins {{
+        r#"import java.util.Properties
+
+plugins {{
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }}
+
+// Release signing: keystore.properties (git-ignored, see keystore.properties.example) or SAOLA_ANDROID_* variables.
+val signing = Properties().apply {{
+    rootProject.file("keystore.properties").takeIf {{ it.exists() }}?.inputStream()?.use {{ load(it) }}
+}}
+fun signingValue(key: String, env: String): String? = signing.getProperty(key)?.ifBlank {{ null }} ?: System.getenv(env)
 
 android {{
     namespace = "{namespace}"
@@ -533,6 +524,19 @@ android {{
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+    }}
+    signingConfigs {{
+        signingValue("storeFile", "SAOLA_ANDROID_KEYSTORE")?.let {{ keystore ->
+            create("release") {{
+                storeFile = rootProject.file(keystore)
+                storePassword = signingValue("storePassword", "SAOLA_ANDROID_STORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "SAOLA_ANDROID_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "SAOLA_ANDROID_KEY_PASSWORD")
+            }}
+        }}
+    }}
+    buildTypes {{
+        getByName("release") {{ signingConfig = signingConfigs.findByName("release") }}
     }}
     buildFeatures {{ compose = true }}
     sourceSets {{
@@ -550,6 +554,7 @@ dependencies {{
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }}
+if (rootProject.file("saola-ui-libraries.app.gradle.kts").exists()) apply(from = rootProject.file("saola-ui-libraries.app.gradle.kts"))
 "#
     )
 }
@@ -614,13 +619,49 @@ class SaolaNativeActivity : ComponentActivity() {{
 
 pub(crate) fn electron_main_source(dist_rel_from_platform: &str) -> String {
     format!(
-        "import {{ startSaolaApp }} from '@saolabs/electron';\nimport {{ fileURLToPath }} from 'node:url';\n\n// The sao-dist output; SAOLA_DIST=<path> overrides it.\nstartSaolaApp({{ dist: process.env.SAOLA_DIST || fileURLToPath(new URL('{dist_rel_from_platform}', import.meta.url)) }});\n"
+        "import {{ startSaolaApp }} from '@saolabs/electron';\nimport {{ app }} from 'electron';\nimport {{ join }} from 'node:path';\nimport {{ fileURLToPath }} from 'node:url';\n\n// Packaged: the build copied into the app's resources. Development: the sao-dist output (SAOLA_DIST overrides it).\nconst dist = app.isPackaged ? join(process.resourcesPath, 'dist') : process.env.SAOLA_DIST || fileURLToPath(new URL('{dist_rel_from_platform}', import.meta.url));\nstartSaolaApp({{ dist }});\n"
     )
+}
+
+/// `platforms/electron/package.json`: `npm run start` in development, `npm run dist` packages installers.
+/// Signing keys come from electron-builder's variables (`CSC_LINK`, `APPLE_ID`, …), never from this file.
+pub(crate) fn electron_package_json(name: &str, id: &str, dist_rel: &str, out_rel: &str) -> String {
+    let slug = name
+        .to_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let slug = if slug.is_empty() { "saola-app".to_owned() } else { slug };
+    let package = serde_json::json!({
+        "name": format!("{slug}-desktop"),
+        "version": "0.1.0",
+        "private": true,
+        "description": name,
+        "type": "module",
+        "main": "main.mjs",
+        "scripts": { "start": "electron .", "dist": "electron-builder" },
+        "dependencies": { "@saolabs/electron": "^0.1.1" },
+        "devDependencies": { "electron": "^45.0.0", "electron-builder": "^26.0.0" },
+        "build": {
+            "appId": id,
+            "productName": name,
+            "directories": { "output": out_rel },
+            "files": ["main.mjs"],
+            "extraResources": [{ "from": dist_rel, "to": "dist" }],
+            "mac": { "target": "dmg", "hardenedRuntime": true },
+            "win": { "target": "nsis" },
+            "linux": { "target": ["AppImage", "deb"] }
+        }
+    });
+    format!("{}\n", serde_json::to_string_pretty(&package).unwrap_or_default())
 }
 
 fn resolved_exec_name(root: &Path, target: &ResolvedTarget, plist_rel: Option<&str>) -> String {
     if let Some(rel) = plist_rel
-        && let Some(existing) = read_plist_string(&root.join(rel), "CFBundleExecutable")
+        && let Some(existing) = crate::xcode::product_name(&root.join(&target.platform_dir))
+            .or_else(|| read_plist_string(&root.join(rel), "CFBundleExecutable"))
+        && !existing.starts_with('$')
     {
         return existing;
     }
@@ -692,14 +733,23 @@ pub fn scaffold_target(
     let plat = target.platform_dir.trim_end_matches('/');
     match target.engine.as_str() {
         "swiftui" => {
+            // dự án cũ để ở `platforms/ios`: không tự chuyển chỉnh sửa của người dùng, chỉ báo
+            if let Some(base) = plat.strip_suffix("apple")
+                && !root.join(plat).exists()
+                && root.join(format!("{base}ios")).exists()
+            {
+                report.notes.push(format!(
+                    "{base}ios is no longer used: the Apple project now lives in {plat}. Move your edits there, or set \"platformDir\": \"{base}ios\" on the target to keep it."
+                ));
+            }
             let ios_plist = format!("{plat}/Info.plist");
             let macos_plist = format!("{plat}/Info.macos.plist");
             let app_swift = format!("{plat}/SaolaNativeApp.swift");
             let exec_name = resolved_exec_name(root, target, Some(&ios_plist));
 
-            write_if_missing(root, &ios_plist, &swift_ios_plist(target, &exec_name), force, dry_run, &mut report)
+            write_if_missing(root, &ios_plist, &swift_ios_plist(), force, dry_run, &mut report)
                 .map_err(io)?;
-            write_if_missing(root, &macos_plist, &swift_macos_plist(target, &exec_name), force, dry_run, &mut report)
+            write_if_missing(root, &macos_plist, &swift_macos_plist(), force, dry_run, &mut report)
                 .map_err(io)?;
             write_if_missing(root, &app_swift, &swift_app_entry(&exec_name), force, dry_run, &mut report)
                 .map_err(io)?;
@@ -707,8 +757,14 @@ pub fn scaffold_target(
                 .map_err(io)?;
             write_bytes_if_missing(root, &format!("{plat}/AppIcon.png"), DEFAULT_IOS_ICON_PNG, force, dry_run, &mut report)
                 .map_err(io)?;
+            crate::xcode::scaffold(root, plat, target, &exec_name, force, dry_run, &mut report).map_err(io)?;
             if !dry_run {
                 fs::create_dir_all(root.join(plat).join("generated")).map_err(io)?;
+                // the project opens (and resolves its package) right after `platform:init`
+                if let Some(native) = find_saola_native_dir(root) {
+                    let libs = crate::ui_libs::discover(root, &config["ui"]).unwrap_or_default();
+                    crate::xcode::sync_packages(&root.join(plat), &native, &libs).map_err(io)?;
+                }
             }
         }
         "compose" => {
@@ -790,6 +846,19 @@ pub fn scaffold_target(
             );
             write_if_missing(root, &kt_rel, &android_activity_kt(&pkg), force, dry_run, &mut report)
                 .map_err(io)?;
+
+            // Gradle wrapper (Android Studio, CI and saola:build run the same Gradle), signing example, .gitignore
+            for (name, content) in ANDROID_PROJECT_FILES {
+                let rel = format!("{plat}/{name}");
+                let created = write_bytes_if_missing(root, &rel, content, force, dry_run, &mut report).map_err(io)?;
+                #[cfg(unix)]
+                if created && !dry_run && *name == "gradlew" {
+                    use std::os::unix::fs::PermissionsExt;
+                    fs::set_permissions(root.join(&rel), fs::Permissions::from_mode(0o755)).map_err(io)?;
+                }
+                #[cfg(not(unix))]
+                let _ = created;
+            }
 
             // Default adaptive & legacy Saola launcher icons (never overwrites custom icons).
             write_if_missing(
@@ -876,6 +945,17 @@ pub fn scaffold_target(
             );
             write_if_missing(root, &main_rel, &electron_main_source(&dist_rel), force, dry_run, &mut report)
                 .map_err(io)?;
+            let out_rel = relative_path(Path::new(plat), Path::new(&app_output_bucket(config, target, "electron")));
+            write_if_missing(
+                root,
+                &format!("{plat}/package.json"),
+                &electron_package_json(&target.name, &target.id, &dist_rel, &out_rel),
+                force,
+                dry_run,
+                &mut report,
+            )
+            .map_err(io)?;
+            write_if_missing(root, &format!("{plat}/.gitignore"), "node_modules/\n", force, dry_run, &mut report).map_err(io)?;
         }
         "native" => {
             let manifest = format!("{plat}/Cargo.toml");
@@ -1011,6 +1091,7 @@ fn npx_saola(root: &Path, args: &[&str], console: &mut Console) -> laravel::Resu
     console.step(format!("npx {}", args.join(" ")));
     let mut cmd = Command::new("npx");
     cmd.current_dir(root).args(args);
+    with_ui_registry(&mut cmd, root);
     if let Some(compiler) = find_compiler(root) {
         console.line(format!("compiler: {}", compiler_label(&compiler)));
         // the child runs in `root`: a path found relative to it must not be resolved twice
@@ -1023,7 +1104,15 @@ fn npx_saola(root: &Path, args: &[&str], console: &mut Console) -> laravel::Resu
     run_checked(&mut cmd, &format!("npx {}", args[0]))
 }
 
-fn run_checked(cmd: &mut Command, label: &str) -> laravel::Result<()> {
+/// `SAOLA_UI_LIBS` for a child `rust-saoc` / builder, when this build recorded UI libraries.
+fn with_ui_registry(cmd: &mut Command, root: &Path) {
+    let reg = root.join(crate::ui_libs::REGISTRY);
+    if reg.is_file() {
+        cmd.env("SAOLA_UI_LIBS", std::path::absolute(&reg).unwrap_or(reg));
+    }
+}
+
+pub(crate) fn run_checked(cmd: &mut Command, label: &str) -> laravel::Result<()> {
     let status = cmd.status().map_err(|e| laravel::Error::msg(format!("{label}: {e}")))?;
     if !status.success() {
         return Err(laravel::Error::msg(format!("{label} exited with {status}")));
@@ -1031,7 +1120,7 @@ fn run_checked(cmd: &mut Command, label: &str) -> laravel::Result<()> {
     Ok(())
 }
 
-fn run_capture(program: &str, args: &[&str], label: &str) -> laravel::Result<String> {
+pub(crate) fn run_capture(program: &str, args: &[&str], label: &str) -> laravel::Result<String> {
     let out = Command::new(program)
         .args(args)
         .output()
@@ -1041,53 +1130,6 @@ fn run_capture(program: &str, args: &[&str], label: &str) -> laravel::Result<Str
         return Err(laravel::Error::msg(format!("{label} failed: {}", stderr.trim())));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
-}
-
-fn stamp_plist(plist: &Path, key: &str, value: &str) -> laravel::Result<()> {
-    if value.is_empty() {
-        return Ok(());
-    }
-    let set_status = Command::new("/usr/libexec/PlistBuddy")
-        .args(["-c", &format!("Set :{key} {value}"), &plist.to_string_lossy()])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-    if matches!(set_status, Ok(s) if s.success()) {
-        return Ok(());
-    }
-    run_checked(
-        Command::new("/usr/libexec/PlistBuddy").args([
-            "-c",
-            &format!("Add :{key} string {value}"),
-            &plist.to_string_lossy(),
-        ]),
-        &format!("PlistBuddy Add :{key}"),
-    )
-}
-
-fn xcode_version_parts() -> (String, String) {
-    let Ok(out) = Command::new("xcodebuild").arg("-version").output() else {
-        return (String::new(), String::new());
-    };
-    if !out.status.success() {
-        return (String::new(), String::new());
-    }
-    let text = String::from_utf8_lossy(&out.stdout);
-    let mut ver_code = String::new();
-    let mut build_code = String::new();
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("Xcode ") {
-            let mut segs = rest.trim().split('.');
-            let major = segs.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
-            let minor = segs.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
-            if major > 0 {
-                ver_code = format!("{major:02}{minor:02}");
-            }
-        } else if let Some(rest) = line.strip_prefix("Build version ") {
-            build_code = rest.trim().to_owned();
-        }
-    }
-    (ver_code, build_code)
 }
 
 fn resolve_java_home() -> Option<String> {
@@ -1128,7 +1170,8 @@ fn resolve_java_home() -> Option<String> {
 fn find_gradle_bin(plat_dir: &Path) -> Option<PathBuf> {
     let wrapper = if cfg!(windows) { plat_dir.join("gradlew.bat") } else { plat_dir.join("gradlew") };
     if wrapper.is_file() {
-        return Some(wrapper);
+        // the child runs in `plat_dir`: a relative program path would be resolved twice
+        return Some(std::path::absolute(&wrapper).unwrap_or(wrapper));
     }
     if let Ok(val) = std::env::var("SAOLA_GRADLE_BIN") {
         let p = PathBuf::from(val.trim());
@@ -1179,6 +1222,11 @@ fn run_rust_saoc_native(
     console: &mut Console,
 ) -> laravel::Result<()> {
     // `package_opt`: package Kotlin, hoặc app id của app desktop native.
+    if let Ok(value) = std::env::var("SAOLA_COMPILER") {
+        if !value.trim().is_empty() && !Path::new(value.trim()).is_file() {
+            return Err(laravel::Error::msg(format!("SAOLA_COMPILER does not point to a file: {value}")));
+        }
+    }
     let compiler = find_compiler(root).ok_or_else(|| compiler_missing(root))?;
     console.line(format!("compiler: {}", compiler_label(&compiler)));
     let sources = resolve_context_paths(config, &target.context).map_err(laravel::Error::msg)?;
@@ -1190,6 +1238,7 @@ fn run_rust_saoc_native(
     };
 
     let mut cmd = Command::new(&compiler);
+    with_ui_registry(&mut cmd, root);
     cmd.current_dir(root)
         .arg("native-build")
         .arg(&sources.views_dir)
@@ -1230,7 +1279,7 @@ fn collect_files_with_ext(dir: &Path, ext: &str) -> laravel::Result<Vec<PathBuf>
     Ok(files)
 }
 
-/// Intermediate SwiftPM/SwiftC build directory for SaolaNative outside `build/`.
+/// xcodebuild's DerivedData, outside `build/`.
 pub fn swift_kit_cache_dir(target: &ResolvedTarget, cache_key: &str, release: bool) -> PathBuf {
     let base = std::env::var("SAOLA_SWIFT_CACHE")
         .ok()
@@ -1344,51 +1393,21 @@ fn package_macos_dmg(
     Ok(out_dmg.to_path_buf())
 }
 
-fn package_ios_ipa(
-    app_dir: &Path,
-    out_ipa: &Path,
-    console: &mut Console,
-) -> laravel::Result<PathBuf> {
-    let app_name = app_dir
-        .file_name()
-        .ok_or_else(|| laravel::Error::msg("Invalid .app bundle path"))?;
-    let staging = std::env::temp_dir().join(format!(
-        "saola-ipa-{}-{}",
-        app_name.to_string_lossy(),
-        std::process::id()
-    ));
-    if staging.exists() {
-        let _ = fs::remove_dir_all(&staging);
-    }
-    let payload_dir = staging.join("Payload");
-    fs::create_dir_all(&payload_dir)?;
-
-    let abs_ipa = if out_ipa.is_absolute() {
-        out_ipa.to_path_buf()
-    } else {
-        std::env::current_dir()?.join(out_ipa)
-    };
-
-    let res = (|| -> laravel::Result<()> {
-        copy_bundle_preserving_perms(app_dir, &payload_dir.join(app_name))?;
-        if abs_ipa.exists() {
-            fs::remove_file(&abs_ipa)?;
-        }
-        if let Some(parent) = abs_ipa.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        console.step(format!("Packaging IPA {}", out_ipa.display()));
-        run_checked(
-            Command::new("/usr/bin/zip")
-                .current_dir(&staging)
-                .args(["-qry", &abs_ipa.to_string_lossy(), "Payload"]),
-            "zip IPA",
+/// Cargo's target directory of the Tauri crate: a workspace or `.cargo/config.toml` may move it out of `src-tauri/`.
+fn tauri_target_dir(crate_dir: &Path) -> PathBuf {
+    let manifest = crate_dir.join("Cargo.toml");
+    if manifest.is_file()
+        && let Ok(meta) = run_capture(
+            "cargo",
+            &["metadata", "--format-version=1", "--no-deps", "--manifest-path", &manifest.to_string_lossy()],
+            "cargo metadata",
         )
-    })();
-
-    let _ = fs::remove_dir_all(&staging);
-    res?;
-    Ok(out_ipa.to_path_buf())
+        && let Ok(meta) = serde_json::from_str::<Value>(&meta)
+        && let Some(dir) = meta["target_directory"].as_str()
+    {
+        return PathBuf::from(dir);
+    }
+    crate_dir.join("target")
 }
 
 /// Collect built Tauri installers (`.dmg`, `.msi`, `.exe`, `.deb`, `.AppImage`, `.rpm`) and `.app`
@@ -1398,9 +1417,7 @@ pub fn collect_tauri_bundles(
     config: &Value,
     target: &ResolvedTarget,
 ) -> laravel::Result<Vec<PathBuf>> {
-    let bundle_root = root
-        .join(&target.platform_dir)
-        .join("src-tauri/target/release/bundle");
+    let bundle_root = tauri_target_dir(&root.join(&target.platform_dir).join("src-tauri")).join("release/bundle");
     if !bundle_root.is_dir() {
         return Ok(Vec::new());
     }
@@ -1452,201 +1469,36 @@ pub fn collect_tauri_bundles(
     Ok(copied)
 }
 
-fn build_swiftui_bundle(
-    root: &Path,
-    config: &Value,
-    target: &ResolvedTarget,
-    platform_kind: &str,
-    device: bool,
-    release: bool,
-    console: &mut Console,
-) -> laravel::Result<PathBuf> {
-    let host_arch = run_capture("uname", &["-m"], "uname -m")?;
-    let (sdk, bucket, plist_file, macos_layout, sdk_target, cache_key) = match platform_kind {
-        "macos" => (
-            "macosx",
-            "macos",
-            "Info.macos.plist",
-            true,
-            format!("{host_arch}-apple-macosx14.0"),
-            "macos",
-        ),
-        "ios" if device => (
-            "iphoneos",
-            "ios",
-            "Info.plist",
-            false,
-            "arm64-apple-ios17.0".to_owned(),
-            "ios-device",
-        ),
-        "ios" => (
-            "iphonesimulator",
-            "ios",
-            "Info.plist",
-            false,
-            format!("{host_arch}-apple-ios17.0-simulator"),
-            "ios-sim",
-        ),
-        other => {
-            return Err(laravel::Error::msg(format!(
-                "Unknown SwiftUI platform `{other}` (use `ios` or `macos`)."
-            )));
-        }
-    };
-    let saola_native = find_saola_native_dir(root).ok_or_else(|| {
-        laravel::Error::msg(
-            "`saola-native/swift` not found. Set SAOLA_NATIVE_DIR or place saola-native beside your project.",
-        )
-    })?;
-    let kit_sources = collect_files_with_ext(&saola_native.join("swift/Sources/SaolaNative"), "swift")?;
-    if kit_sources.is_empty() {
-        return Err(laravel::Error::msg("No Swift sources found in saola-native/swift/Sources/SaolaNative"));
-    }
-
-    let plat_dir = root.join(&target.platform_dir);
-    let src_plist = plat_dir.join(plist_file);
-    let exec_name = resolved_exec_name(root, target, Some(&format!("{}/{plist_file}", target.platform_dir)));
-    let app_dir = root.join(app_output_bucket(config, target, bucket)).join(format!("{exec_name}.app"));
-    let (executable, packaged_plist) = if macos_layout {
-        (app_dir.join("Contents/MacOS").join(&exec_name), app_dir.join("Contents/Info.plist"))
-    } else {
-        (app_dir.join(&exec_name), app_dir.join("Info.plist"))
-    };
-    if let Some(parent) = executable.parent() {
-        fs::create_dir_all(parent)?;
-    }
-
-    let kit_dir = swift_kit_cache_dir(target, cache_key, release);
-    fs::create_dir_all(&kit_dir)?;
-    let module_cache = std::env::var("SAOLA_SWIFT_MODULE_CACHE")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("saola-swift-module-cache"));
-    fs::create_dir_all(&module_cache)?;
-
-    let sdk_path = run_capture("xcrun", &["--sdk", sdk, "--show-sdk-path"], "xcrun --show-sdk-path")?;
-    let sdk_version = run_capture("xcrun", &["--sdk", sdk, "--show-sdk-version"], "xcrun --show-sdk-version")?;
-    let sdk_build = run_capture("xcrun", &["--sdk", sdk, "--show-sdk-build-version"], "xcrun --show-sdk-build-version")?;
-
-    console.step(format!("Compiling SaolaNative ({sdk} {sdk_target})"));
-    let mut kit_cmd = Command::new("xcrun");
-    kit_cmd
-        .args(["--sdk", sdk, "swiftc", "-sdk", &sdk_path, "-target", &sdk_target])
-        .arg("-module-cache-path")
-        .arg(&module_cache)
-        .args(["-parse-as-library", "-emit-module", "-emit-library", "-static", "-module-name", "SaolaNative"])
-        .arg("-emit-module-path")
-        .arg(kit_dir.join("SaolaNative.swiftmodule"))
-        .arg("-o")
-        .arg(kit_dir.join("libSaolaNative.a"));
-    if release {
-        kit_cmd.arg("-O");
-    }
-    kit_cmd.args(&kit_sources);
-    run_checked(&mut kit_cmd, "swiftc SaolaNative")?;
-
-    let mut app_sources = vec![plat_dir.join("SaolaNativeApp.swift")];
-    app_sources.extend(collect_files_with_ext(&plat_dir.join("generated"), "swift")?);
-
-    console.step(format!("Compiling {exec_name} ({sdk})"));
-    let mut app_cmd = Command::new("xcrun");
-    app_cmd
-        .args(["--sdk", sdk, "swiftc", "-sdk", &sdk_path, "-target", &sdk_target])
-        .arg("-module-cache-path")
-        .arg(&module_cache)
-        .arg("-I")
-        .arg(&kit_dir)
-        .arg("-L")
-        .arg(&kit_dir)
-        .args(["-lSaolaNative", "-module-name", &exec_name]);
-    if release {
-        app_cmd.arg("-O");
-    }
-    app_cmd.args(&app_sources).arg("-o").arg(&executable);
-    run_checked(&mut app_cmd, &format!("swiftc {exec_name}"))?;
-
-    if !src_plist.is_file() {
-        return Err(laravel::Error::msg(format!("Missing plist template: {}", src_plist.display())));
-    }
-    fs::copy(&src_plist, &packaged_plist)?;
-
-    if macos_layout {
-        let icns_src = plat_dir.join("AppIcon.icns");
-        if icns_src.is_file() {
-            let res_dir = app_dir.join("Contents/Resources");
-            fs::create_dir_all(&res_dir)?;
-            fs::copy(&icns_src, res_dir.join("AppIcon.icns"))?;
-        }
-    } else {
-        let ios_icon = plat_dir.join("AppIcon.png");
-        if ios_icon.is_file() {
-            fs::copy(&ios_icon, app_dir.join("AppIcon.png"))?;
-            fs::copy(&ios_icon, app_dir.join("AppIcon@3x.png"))?;
-        }
-    }
-
-    if device && !macos_layout
-        && let Ok(profile) = std::env::var("SAOLA_IOS_PROVISION_PROFILE")
-    {
-        let p = Path::new(profile.trim());
-        if p.is_file() {
-            fs::copy(p, app_dir.join("embedded.mobileprovision"))?;
-        }
-    }
-
-    let host_build = run_capture("sw_vers", &["-buildVersion"], "sw_vers -buildVersion").unwrap_or_default();
-    let (xcode_ver, xcode_build) = xcode_version_parts();
-    stamp_plist(&packaged_plist, "BuildMachineOSBuild", &host_build)?;
-    stamp_plist(&packaged_plist, "DTCompiler", "com.apple.compilers.llvm.clang.1_0")?;
-    stamp_plist(&packaged_plist, "DTPlatformName", sdk)?;
-    stamp_plist(&packaged_plist, "DTPlatformVersion", &sdk_version)?;
-    stamp_plist(&packaged_plist, "DTPlatformBuild", &sdk_build)?;
-    stamp_plist(&packaged_plist, "DTSDKName", &format!("{sdk}{sdk_version}"))?;
-    stamp_plist(&packaged_plist, "DTSDKBuild", &sdk_build)?;
-    stamp_plist(&packaged_plist, "DTXcode", &xcode_ver)?;
-    stamp_plist(&packaged_plist, "DTXcodeBuild", &xcode_build)?;
-
-    let sign_id = std::env::var("SAOLA_SIGN_IDENTITY")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "-".to_owned());
-    if device && !macos_layout && sign_id == "-" {
-        console.warn(
-            "Building iOS device bundle with ad-hoc signature (`-`). Set SAOLA_SIGN_IDENTITY and SAOLA_IOS_PROVISION_PROFILE to install on a physical iPhone/iPad.",
-        );
-    }
-    let mut sign_cmd = Command::new("codesign");
-    sign_cmd.args(["--force", "--sign", &sign_id]);
-    if let Ok(ent) = std::env::var("SAOLA_IOS_ENTITLEMENTS")
-        && !ent.trim().is_empty()
-    {
-        sign_cmd.arg("--entitlements").arg(ent.trim());
-    }
-    sign_cmd.arg(&app_dir);
-    run_checked(&mut sign_cmd, "codesign")?;
-    Ok(app_dir)
-}
-
 fn build_compose_apk(
     root: &Path,
     config: &Value,
     target: &ResolvedTarget,
     release: bool,
+    ui_libs: &[crate::ui_libs::UiLib],
     console: &mut Console,
-) -> laravel::Result<PathBuf> {
+) -> laravel::Result<Vec<PathBuf>> {
     let plat_dir = root.join(&target.platform_dir);
+    // module Kotlin của thư viện component nằm tại chỗ trong crate; Gradle trỏ thẳng tới đó
+    if !ui_libs.is_empty() || plat_dir.join(crate::ui_libs::SETTINGS_FRAGMENT).is_file() {
+        for f in crate::ui_libs::wire_android(&plat_dir, ui_libs)? {
+            console.step(format!("Hooked UI libraries into {}", f.display()));
+        }
+    }
     let gradle = find_gradle_bin(&plat_dir).ok_or_else(|| {
         laravel::Error::msg(
             "Gradle not found (`./gradlew`, `gradle` on PATH, or cached in ~/.gradle/wrapper/dists). Set SAOLA_GRADLE_BIN or run `gradle wrapper`.",
         )
     })?;
-    let task = if release { ":app:assembleRelease" } else { ":app:assembleDebug" };
-    console.step(format!("Running Gradle {task} in {}", target.platform_dir));
+    let tasks: &[&str] = if release { &[":app:assembleRelease", ":app:bundleRelease"] } else { &[":app:assembleDebug"] };
+    console.step(format!("Running Gradle {} in {}", tasks.join(" "), target.platform_dir));
     let mut cmd = Command::new(&gradle);
-    cmd.current_dir(&plat_dir).args(["--no-daemon", task]);
+    cmd.current_dir(&plat_dir).arg("--no-daemon").args(tasks);
     if let Some(jh) = resolve_java_home() {
         cmd.env("JAVA_HOME", jh);
+    }
+    // settings.gradle.kts đọc SAOLA_NATIVE_DIR từ thư mục platforms/android: đường dẫn tương đối của dự án phải thành tuyệt đối
+    if let Some(dir) = std::env::var_os("SAOLA_NATIVE_DIR").map(PathBuf::from).filter(|d| d.is_relative()) {
+        cmd.env("SAOLA_NATIVE_DIR", fs::canonicalize(root.join(&dir)).unwrap_or(dir));
     }
     run_checked(&mut cmd, "gradle")?;
 
@@ -1661,7 +1513,21 @@ fn build_compose_apk(
     fs::create_dir_all(&out_dir)?;
     let out_apk = out_dir.join(format!("{exec_name}.apk"));
     fs::copy(built_apk, &out_apk)?;
-    Ok(out_apk)
+    let mut artifacts = vec![out_apk];
+    if release {
+        if built_apk.to_string_lossy().ends_with("-unsigned.apk") {
+            console.warn(format!(
+                "Release is unsigned: copy {0}/keystore.properties.example to {0}/keystore.properties (or set SAOLA_ANDROID_*).",
+                target.platform_dir
+            ));
+        }
+        if let Some(aab) = collect_files_with_ext(&plat_dir.join("app/build/outputs/bundle/release"), "aab")?.first() {
+            let out_aab = out_dir.join(format!("{exec_name}.aab"));
+            fs::copy(aab, &out_aab)?;
+            artifacts.push(out_aab);
+        }
+    }
+    Ok(artifacts)
 }
 
 /// Scaffold missing platform configs and entrypoints for every configured target (never overwrites user edits).
@@ -1690,17 +1556,7 @@ async fn platform_init(
         console.step(format!("Created `{config}` (default preset)."));
     }
 
-    let targets = match spec.as_deref() {
-        Some(s) if s.contains(':') || crate::config_cmd::KNOWN_TARGETS.contains(&s) => {
-            vec![resolve_target_shorthand(&cfg, s).map_err(laravel::Error::msg)?]
-        }
-        Some(app_only) => resolve_all_apps(&cfg)
-            .map_err(laravel::Error::msg)?
-            .into_iter()
-            .filter(|t| t.app == app_only)
-            .collect(),
-        None => resolve_all_apps(&cfg).map_err(laravel::Error::msg)?,
-    };
+    let targets = resolve_init_targets(&cfg, spec.as_deref()).map_err(laravel::Error::msg)?;
 
     if targets.is_empty() {
         return Err(laravel::Error::msg("No matching targets found in sao.config.json."));
@@ -1736,6 +1592,15 @@ async fn platform_init(
         format!("Platform configs ready ({} created, {} kept).", created_total.len(), existing_total.len())
     });
     Ok(())
+}
+
+fn resolve_init_targets(cfg: &Value, spec: Option<&str>) -> Result<Vec<ResolvedTarget>, String> {
+    // Preserve bare app names accepted by platform:init.
+    match spec.map(str::trim) {
+        Some(s) if !s.is_empty() && s != "all" && !s.contains(':') && !crate::config_cmd::KNOWN_TARGETS.contains(&s) =>
+            resolve_build_targets(cfg, Some(&format!("{s}:all"))),
+        other => resolve_build_targets(cfg, other),
+    }
 }
 
 /// Resolve `all`, `<app>:all`, or a single target spec into ordered targets to build.
@@ -1863,6 +1728,11 @@ pub fn render_ci_release_workflow(cfg: &Value) -> String {
             r#"  android:
     name: Android APK
     runs-on: ubuntu-latest
+    # Ký release: secrets ANDROID_KEYSTORE_BASE64 (base64 của tệp .jks), ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+    env:
+      SAOLA_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+      SAOLA_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      SAOLA_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -1870,13 +1740,23 @@ pub fn render_ci_release_workflow(cfg: &Value) -> String {
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@v3
+      - name: Restore the signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SAOLA_ANDROID_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
       - uses: dtolnay/rust-toolchain@stable
 {build_steps}      - uses: actions/upload-artifact@v4
         with:
           name: android-apk
           path: |
             build/**/android/*.apk
+            build/**/android/*.aab
             build/android/*.apk
+            build/android/*.aab
           if-no-files-found: ignore
 "#
         ));
@@ -1976,6 +1856,21 @@ async fn saola_build(
         }
     }
 
+    // thư viện component (`@use saolaui::…`): tìm qua cargo metadata, ghi storage/saola/ui-libraries.json cho rust-saoc
+    let ui_libs = match crate::ui_libs::prepare(root, &cfg) {
+        Ok((libs, _)) => {
+            for l in &libs {
+                console.step(format!("UI library `{}` = {} {} ({})", l.name, l.crate_name, l.version, l.root.display()));
+            }
+            libs
+        }
+        Err(e) => {
+            console.warn(format!("UI libraries not resolved ({e}); views using `@use <lib>::…` will fail to compile."));
+            Vec::new()
+        }
+    };
+
+    let mut failures = Vec::new();
     for target in &targets {
         let app_spec = format!("{}:{}", target.app, target.target);
         let os = std::env::consts::OS;
@@ -1991,125 +1886,155 @@ async fn saola_build(
             return Err(laravel::Error::msg(reason));
         }
 
-        let report = scaffold_target(root, &cfg, target, false, false).map_err(laravel::Error::msg)?;
-        for path in &report.created {
-            console.line(format!("  + auto-created {path}"));
-        }
-        for note in &report.notes {
-            console.warn(note);
-        }
+        let result = (|| -> laravel::Result<Vec<String>> {
+            let report = scaffold_target(root, &cfg, target, false, false).map_err(laravel::Error::msg)?;
+            for path in &report.created {
+                console.line(format!("  + auto-created {path}"));
+            }
+            for note in &report.notes {
+                console.warn(note);
+            }
 
-        let mut artifacts = Vec::new();
-        match target.engine.as_str() {
-            "swiftui" => {
-                let swift_plat = if !multi {
-                    platform
-                        .as_deref()
-                        .unwrap_or(if target.target == "macos" { "macos" } else { "ios" })
-                } else if target.target == "macos" {
-                    "macos"
-                } else {
-                    "ios"
-                };
-                run_rust_saoc_native(root, &cfg, target, &runtime_path, None, console)?;
-                if codegen_only {
-                    artifacts.push(format!("{}/generated", target.platform_dir));
-                } else {
-                    let app_path =
-                        build_swiftui_bundle(root, &cfg, target, swift_plat, device, release, console)?;
-                    artifacts.push(app_path.to_string_lossy().into_owned());
-                    if swift_plat == "macos" && !no_installer {
-                        let dmg_name = app_path
-                            .file_stem()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or("App");
-                        let dmg_path = app_path
-                            .parent()
-                            .unwrap_or(root)
-                            .join(format!("{dmg_name}.dmg"));
-                        let built_dmg = package_macos_dmg(&app_path, &target.name, &dmg_path, console)?;
-                        artifacts.push(built_dmg.to_string_lossy().into_owned());
-                    } else if swift_plat == "ios" && device && !no_installer {
-                        let ipa_name = app_path
-                            .file_stem()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or("App");
-                        let ipa_path = app_path
-                            .parent()
-                            .unwrap_or(root)
-                            .join(format!("{ipa_name}.ipa"));
-                        let built_ipa = package_ios_ipa(&app_path, &ipa_path, console)?;
-                        artifacts.push(built_ipa.to_string_lossy().into_owned());
-                    }
-                }
-            }
-            "native" => {
-                run_rust_saoc_native(root, &cfg, target, &runtime_path, Some(&target.id), console)?;
-                if codegen_only {
-                    artifacts.push(format!("{}/generated", target.platform_dir));
-                } else {
-                    let bin = build_native_app(root, &cfg, target, release, console)?;
-                    artifacts.push(bin.to_string_lossy().into_owned());
-                }
-            }
-            "compose" => {
-                let gradle_app = root.join(&target.platform_dir).join("app/build.gradle.kts");
-                let ns = read_gradle_namespace(&gradle_app)
-                    .unwrap_or_else(|| bundle_id_to_package(&target.id));
-                let gen_pkg = format!("{ns}.generated");
-                run_rust_saoc_native(root, &cfg, target, &runtime_path, Some(&gen_pkg), console)?;
-                if codegen_only {
-                    artifacts.push(format!("{}/generated", target.platform_dir));
-                } else {
-                    let apk_path = build_compose_apk(root, &cfg, target, release, console)?;
-                    artifacts.push(apk_path.to_string_lossy().into_owned());
-                }
-            }
-            "tauri" => {
-                let mode = if release { "production" } else { "app" };
-                sao_dist(root, &app_spec, mode, &config, console)?;
-                if codegen_only {
-                    artifacts.push(format!("{}/{}", target.out_dir, target.context));
-                } else {
-                    let plat_dir = root.join(&target.platform_dir);
-                    console.step(format!("npx tauri build in {}", target.platform_dir));
-                    run_checked(
-                        Command::new("npx").current_dir(&plat_dir).args(["tauri", "build"]),
-                        "npx tauri build",
-                    )?;
-                    let collected = collect_tauri_bundles(root, &cfg, target)?;
-                    if collected.is_empty() {
-                        artifacts.push(format!("{}/src-tauri/target/release/bundle", target.platform_dir));
+            let mut artifacts = Vec::new();
+            match target.engine.as_str() {
+                "swiftui" => {
+                    let swift_plat = if !multi {
+                        platform
+                            .as_deref()
+                            .unwrap_or(if target.target == "macos" { "macos" } else { "ios" })
+                    } else if target.target == "macos" {
+                        "macos"
                     } else {
-                        for p in collected {
-                            artifacts.push(p.to_string_lossy().into_owned());
+                        "ios"
+                    };
+                    run_rust_saoc_native(root, &cfg, target, &runtime_path, None, console)?;
+                    let plat_dir = root.join(&target.platform_dir);
+                    let native = find_saola_native_dir(root).ok_or_else(|| {
+                        laravel::Error::msg("`saola-native/swift` not found. Set SAOLA_NATIVE_DIR or place saola-native beside your project.")
+                    })?;
+                    crate::xcode::sync_packages(&plat_dir, &native, &ui_libs)?;
+                    if codegen_only {
+                        artifacts.push(format!("{}/generated", target.platform_dir));
+                    } else {
+                        let macos = swift_plat == "macos";
+                        let bucket = if macos { "macos" } else { "ios" };
+                        let out_dir = root.join(app_output_bucket(&cfg, target, bucket));
+                        let cache = if macos { "macos" } else if device { "ios-device" } else { "ios-sim" };
+                        let derived = swift_kit_cache_dir(target, cache, release);
+                        let built = crate::xcode::build(&plat_dir, &out_dir, &derived, macos, device, release, !no_installer, console)?;
+                        artifacts.extend(built.iter().map(|p| p.to_string_lossy().into_owned()));
+                        if macos && !no_installer {
+                            let app_path = &built[0];
+                            let dmg_path = app_path.with_extension("dmg");
+                            let built_dmg = package_macos_dmg(app_path, &target.name, &dmg_path, console)?;
+                            artifacts.push(built_dmg.to_string_lossy().into_owned());
                         }
                     }
                 }
-            }
-            "electron" => {
-                let mode = if release { "production" } else { "app" };
-                sao_dist(root, &app_spec, mode, &config, console)?;
-                artifacts.push(format!("{}/{} (entry: {}/main.mjs)", target.out_dir, target.context, target.platform_dir));
-            }
-            // Server-rendered by this app: Jinja templates in resources/views, assets in public/saola.
-            "ssr" => {
-                let mut args = vec!["sao-web", target.context.as_str()];
-                if !release {
-                    args.push("--dev");
+                "native" => {
+                    run_rust_saoc_native(root, &cfg, target, &runtime_path, Some(&target.id), console)?;
+                    if codegen_only {
+                        artifacts.push(format!("{}/generated", target.platform_dir));
+                    } else {
+                        let bin = build_native_app(root, &cfg, target, release, console)?;
+                        artifacts.push(bin.to_string_lossy().into_owned());
+                    }
                 }
-                npx_saola(root, &args, console)?;
-                artifacts.push(format!("public/saola/{}", target.context));
+                "compose" => {
+                    let gradle_app = root.join(&target.platform_dir).join("app/build.gradle.kts");
+                    let ns = read_gradle_namespace(&gradle_app)
+                        .unwrap_or_else(|| bundle_id_to_package(&target.id));
+                    let gen_pkg = format!("{ns}.generated");
+                    run_rust_saoc_native(root, &cfg, target, &runtime_path, Some(&gen_pkg), console)?;
+                    if codegen_only {
+                        artifacts.push(format!("{}/generated", target.platform_dir));
+                    } else {
+                        let built = build_compose_apk(root, &cfg, target, release, &ui_libs, console)?;
+                        artifacts.extend(built.iter().map(|p| p.to_string_lossy().into_owned()));
+                    }
+                }
+                "tauri" => {
+                    let mode = if release { "production" } else { "app" };
+                    sao_dist(root, &app_spec, mode, &config, console)?;
+                    if codegen_only {
+                        artifacts.push(format!("{}/{}", target.out_dir, target.context));
+                    } else {
+                        let plat_dir = root.join(&target.platform_dir);
+                        // Pin `frontendDist` to what sao-dist just wrote: a stale value in the user's file
+                        // would silently package an old page.
+                        let dist = relative_path(
+                            &Path::new(&target.platform_dir).join("src-tauri"),
+                            &Path::new(&target.out_dir).join(&target.context),
+                        );
+                        let conf = fs::read_to_string(plat_dir.join("src-tauri/tauri.conf.json")).unwrap_or_default();
+                        if let Ok(conf) = serde_json::from_str::<Value>(&conf)
+                            && conf["build"]["frontendDist"].as_str().is_some_and(|cur| cur != dist)
+                        {
+                            console.step(format!(
+                                "warning: {}/src-tauri/tauri.conf.json has a stale build.frontendDist; building with `{dist}`. Update the file so `tauri build` by hand matches.",
+                                target.platform_dir
+                            ));
+                        }
+                        let pin = serde_json::json!({"build": {"frontendDist": dist}}).to_string();
+                        console.step(format!("npx tauri build in {}", target.platform_dir));
+                        run_checked(
+                            Command::new("npx").current_dir(&plat_dir).args(["tauri", "build", "--config", &pin]),
+                            "npx tauri build",
+                        )?;
+                        let collected = collect_tauri_bundles(root, &cfg, target)?;
+                        if collected.is_empty() {
+                            artifacts.push(format!("{}/src-tauri/target/release/bundle", target.platform_dir));
+                        } else {
+                            for p in collected {
+                                artifacts.push(p.to_string_lossy().into_owned());
+                            }
+                        }
+                    }
+                }
+                "electron" => {
+                    let mode = if release { "production" } else { "app" };
+                    sao_dist(root, &app_spec, mode, &config, console)?;
+                    let plat_dir = root.join(&target.platform_dir);
+                    if release && !codegen_only && plat_dir.join("node_modules").is_dir() {
+                        console.step(format!("npm run dist in {}", target.platform_dir));
+                        run_checked(Command::new("npm").current_dir(&plat_dir).args(["run", "dist"]), "npm run dist")?;
+                        artifacts.push(app_output_bucket(&cfg, target, "electron"));
+                    } else {
+                        if release && !codegen_only {
+                            console.warn(format!("No installers: run `npm install` in {} first.", target.platform_dir));
+                        }
+                        artifacts.push(format!("{}/{} (entry: {}/main.mjs)", target.out_dir, target.context, target.platform_dir));
+                    }
+                }
+                // Server-rendered by this app: Jinja templates in resources/views, assets in public/saola.
+                "ssr" => {
+                    let mut args = vec!["sao-web", target.context.as_str()];
+                    if !release {
+                        args.push("--dev");
+                    }
+                    npx_saola(root, &args, console)?;
+                    artifacts.push(format!("public/saola/{}", target.context));
+                }
+                "spa" => {
+                    let mode = if release { "production" } else { "development" };
+                    sao_dist(root, &app_spec, mode, &config, console)?;
+                    artifacts.push(format!("{}/{}", target.out_dir, target.context));
+                }
+                other => {
+                    return Err(laravel::Error::msg(format!("Unsupported engine `{other}`")));
+                }
             }
-            "spa" => {
-                let mode = if release { "production" } else { "development" };
-                sao_dist(root, &app_spec, mode, &config, console)?;
-                artifacts.push(format!("{}/{}", target.out_dir, target.context));
+            Ok(artifacts)
+        })();
+        let artifacts = match result {
+            Ok(files) => files,
+            Err(error) if multi => {
+                console.warn(format!("{app_spec}: {error}"));
+                failures.push(format!("{app_spec}: {error}"));
+                continue;
             }
-            other => {
-                return Err(laravel::Error::msg(format!("Unsupported engine `{other}`")));
-            }
-        }
+            Err(error) => return Err(error),
+        };
         if !multi {
             console.success(format!("Built {}", artifacts.join(", ")));
         }
@@ -2124,6 +2049,11 @@ async fn saola_build(
         }
         for (spec_name, reason) in &skipped {
             console.line(format!("  - {spec_name} (skipped: {reason})"));
+        }
+        if !failures.is_empty() {
+            return Err(laravel::Error::msg(format!(
+                "Built {}, skipped {}, failed {}:\n{}", built.len(), skipped.len(), failures.len(), failures.join("\n")
+            )));
         }
         console.success(format!(
             "Built {} target(s){}.",
@@ -2245,29 +2175,36 @@ mod tests {
         let target = resolve_target_shorthand(&cfg, "ios").unwrap();
 
         let first = scaffold_target(&root, &cfg, &target, false, false).unwrap();
-        assert!(first.created.contains(&"platforms/ios/Info.plist".to_owned()));
-        assert!(first.created.contains(&"platforms/ios/Info.macos.plist".to_owned()));
-        assert!(first.created.contains(&"platforms/ios/SaolaNativeApp.swift".to_owned()));
-        assert!(first.created.contains(&"platforms/ios/AppIcon.icns".to_owned()));
-        assert!(first.created.contains(&"platforms/ios/AppIcon.png".to_owned()));
+        assert!(first.created.contains(&"platforms/apple/Info.plist".to_owned()));
+        assert!(first.created.contains(&"platforms/apple/Info.macos.plist".to_owned()));
+        assert!(first.created.contains(&"platforms/apple/SaolaNativeApp.swift".to_owned()));
+        assert!(first.created.contains(&"platforms/apple/AppIcon.icns".to_owned()));
+        assert!(first.created.contains(&"platforms/apple/AppIcon.png".to_owned()));
         assert!(root.join("resources/saola/mobile/views").is_dir());
-        assert!(root.join("platforms/ios/generated").is_dir());
+        assert!(root.join("platforms/apple/generated").is_dir());
 
-        let ios_plist = fs::read_to_string(root.join("platforms/ios/Info.plist")).unwrap();
+        let ios_plist = fs::read_to_string(root.join("platforms/apple/Info.plist")).unwrap();
         assert!(ios_plist.contains("<key>UILaunchScreen</key>"));
         assert!(ios_plist.contains("<key>UIApplicationSceneManifest</key>"));
-        assert!(ios_plist.contains("<string>org.saolabs.example.todo</string>"));
-        assert!(ios_plist.contains("<string>SaolaTodo</string>"));
+        assert!(ios_plist.contains("<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>"));
+        assert!(!ios_plist.contains("iPhoneSimulator"), "a pinned platform breaks device archives");
+        let xcconfig = fs::read_to_string(root.join("platforms/apple/Config.xcconfig")).unwrap();
+        assert!(xcconfig.contains("PRODUCT_BUNDLE_IDENTIFIER = org.saolabs.example.todo"));
+        assert_eq!(crate::xcode::product_name(&root.join("platforms/apple")).as_deref(), Some("SaolaTodo"));
+        let project = fs::read_to_string(root.join("platforms/apple/SaolaTodo.xcodeproj/project.pbxproj")).unwrap();
+        assert!(project.contains("PBXFileSystemSynchronizedRootGroup") && !project.contains("{{"), "{project}");
+        assert!(root.join("platforms/apple/SaolaTodo.xcodeproj/xcshareddata/xcschemes/SaolaTodo.xcscheme").is_file());
 
-        let app_swift = fs::read_to_string(root.join("platforms/ios/SaolaNativeApp.swift")).unwrap();
-        assert!(app_swift.contains("struct SaolaTodoApp: App"));
+        let app_swift = fs::read_to_string(root.join("platforms/apple/SaolaNativeApp.swift")).unwrap();
+        assert!(app_swift.contains("struct SaolaTodoMain: App"));
+        assert!(!swift_app_entry("Saola").contains("struct SaolaApp:"), "must not shadow the runtime's SaolaApp");
 
         // User edits Info.plist -> second run never overwrites it
-        fs::write(root.join("platforms/ios/Info.plist"), "<custom-plist/>").unwrap();
+        fs::write(root.join("platforms/apple/Info.plist"), "<custom-plist/>").unwrap();
         let second = scaffold_target(&root, &cfg, &target, false, false).unwrap();
         assert!(second.created.is_empty());
-        assert!(second.existing.contains(&"platforms/ios/Info.plist".to_owned()));
-        assert_eq!(fs::read_to_string(root.join("platforms/ios/Info.plist")).unwrap(), "<custom-plist/>");
+        assert!(second.existing.contains(&"platforms/apple/Info.plist".to_owned()));
+        assert_eq!(fs::read_to_string(root.join("platforms/apple/Info.plist")).unwrap(), "<custom-plist/>");
 
         let _ = fs::remove_dir_all(&root);
     }
@@ -2288,6 +2225,11 @@ mod tests {
         assert!(rep.created.contains(&"platforms/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml".to_owned()));
         assert!(rep.created.contains(&"platforms/android/app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.png".to_owned()));
 
+        assert!(root.join("platforms/android/gradlew").is_file());
+        assert!(root.join("platforms/android/gradle/wrapper/gradle-wrapper.jar").is_file());
+        let ignore = fs::read_to_string(root.join("platforms/android/.gitignore")).unwrap();
+        assert!(ignore.contains("keystore.properties") && ignore.contains("*.jks"), "secrets must not be committable");
+
         // Custom namespace in user-edited build.gradle.kts is respected
         let gradle = root.join("platforms/android/app/build.gradle.kts");
         let updated = fs::read_to_string(&gradle)
@@ -2297,6 +2239,28 @@ mod tests {
         assert_eq!(read_gradle_namespace(&gradle).as_deref(), Some("dev.saola.example"));
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn electron_scaffold_is_a_packageable_npm_project() {
+        let root = tmp_root("electron");
+        let cfg = init_config(json!({}), "default", Some("Saola Todo"), Some("org.saolabs.todo"), None, false).unwrap();
+        let mut target = resolve_target_shorthand(&cfg, "desktop").unwrap();
+        target.engine = "electron".into();
+        target.platform_dir = "platforms/electron".into();
+        scaffold_target(&root, &cfg, &target, false, false).unwrap();
+        let package: Value = serde_json::from_str(&fs::read_to_string(root.join("platforms/electron/package.json")).unwrap()).unwrap();
+        assert_eq!(package["build"]["appId"], "org.saolabs.todo");
+        assert_eq!(package["build"]["extraResources"][0]["to"], "dist");
+        assert!(fs::read_to_string(root.join("platforms/electron/main.mjs")).unwrap().contains("app.isPackaged"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn android_scaffold_already_applies_ui_library_fragments() {
+        // mẫu mới có sẵn dòng apply: saola:build không phải thêm lần nữa
+        assert!(android_settings_gradle("Demo", "../saolanative").contains(crate::ui_libs::SETTINGS_APPLY));
+        assert!(android_app_build_gradle("a.b", "a.b").contains(crate::ui_libs::APP_APPLY));
     }
 
     #[test]
@@ -2400,6 +2364,18 @@ mod tests {
         assert!(root.join("build/desktop/Saola Todo.app/Contents/MacOS/Saola Todo").is_file());
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn native_preset_resolves_all_platforms_without_tauri() {
+        let cfg = init_config(json!({}), "native", Some("Demo"), Some("ai.example.app"), None, false).unwrap();
+        for spec in [None, Some("all"), Some("main"), Some("main:all")] {
+            let targets = resolve_init_targets(&cfg, spec).unwrap();
+            assert_eq!(targets.len(), 6);
+            for (name, engine) in [("macos", "swiftui"), ("ios", "swiftui"), ("android", "compose"), ("windows", "native"), ("linux", "native")] {
+                assert!(targets.iter().any(|t| t.target == name && t.engine == engine && t.context == "app"));
+            }
+        }
     }
 
     #[test]

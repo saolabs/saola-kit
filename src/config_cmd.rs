@@ -14,7 +14,7 @@ use laravel::console::{Console, command};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-pub const PRESETS: &[&str] = &["default", "unified", "split-mobile", "per-platform", "multi-app"];
+pub const PRESETS: &[&str] = &["default", "native", "unified", "split-mobile", "per-platform", "multi-app"];
 pub const KNOWN_TARGETS: &[&str] = &["web", "desktop", "macos", "windows", "linux", "mobile", "ios", "android"];
 pub const KNOWN_ENGINES: &[&str] = &["ssr", "spa", "tauri", "electron", "swiftui", "compose", "native"];
 
@@ -115,8 +115,9 @@ fn default_folders(config: &Value, app_name: &str, multi_app: bool, target: &str
     let prefix_build = if multi_app { format!("{build_root}/{app_name}") } else { build_root.to_owned() };
 
     match engine {
+        // một project Xcode cho iOS và macOS
         "swiftui" => {
-            let dir = format!("{prefix_plat}/ios");
+            let dir = format!("{prefix_plat}/apple");
             (dir.clone(), format!("{dir}/generated"))
         }
         "compose" => {
@@ -708,6 +709,20 @@ pub fn init_config(
                 "main": { "name": title, "id": bundle_id, "context": "web", "targets": { "web": "web", "desktop": true, "mobile": true } }
             }));
         }
+        "native" => {
+            ensure_ctx(ctxs, "web", None, None, None, None);
+            ensure_ctx(ctxs, "app", None, None, None, None);
+            root.insert("apps".into(), json!({
+                "main": { "name": title, "id": bundle_id, "context": "app", "targets": {
+                    "web": "web",
+                    "macos": {"context":"app","engine":"swiftui"},
+                    "ios": {"context":"app","engine":"swiftui"},
+                    "android": {"context":"app","engine":"compose"},
+                    "windows": {"context":"app","engine":"native"},
+                    "linux": {"context":"app","engine":"native"}
+                }}
+            }));
+        }
         "default" => {
             ensure_ctx(ctxs, "web", None, None, None, None);
             ensure_ctx(ctxs, "app", None, None, None, None);
@@ -1007,7 +1022,7 @@ pub(crate) fn write_json_file(path: &str, value: &Value) -> laravel::Result<()> 
 /// Scaffold or reset `apps` and `defaults` in `sao.config.json` from a preset topology.
 #[command("saola:config:init")]
 async fn config_init(
-    /// Preset: default, unified, split-mobile, per-platform, multi-app.
+    /// Preset: default, native, unified, split-mobile, per-platform, multi-app.
     #[arg(long, default_value = "default")]
     preset: String,
     /// Display name for the app.
@@ -1184,7 +1199,7 @@ async fn app_target(
     /// Context slug to use for this target.
     #[arg(long)]
     context: Option<String>,
-    /// Engine: ssr, spa, tauri, electron, swiftui, compose.
+    /// Engine: ssr, spa, tauri, electron, swiftui, compose, native.
     #[arg(long)]
     engine: Option<String>,
     /// Web mode: ssr or spa.
@@ -1285,6 +1300,13 @@ mod tests {
         assert_eq!(desktop.context, "app");
         assert_eq!(desktop.engine, "tauri");
         assert_eq!(desktop.platform_dir, "platforms/tauri");
+        let macos = |dir: Value| {
+            let mut c = cfg.clone();
+            c["apps"]["main"]["targets"]["macos"] = dir;
+            resolve_target(&c, "main", "macos").unwrap().unwrap().platform_dir
+        };
+        assert_eq!(macos(json!({ "engine": "swiftui" })), "platforms/apple");
+        assert_eq!(macos(json!({ "engine": "swiftui", "platformDir": "platforms/ios" })), "platforms/ios");
         assert_eq!(desktop.out_dir, "build/tauri");
         assert_eq!(desktop.auth.mode, "bearer");
 

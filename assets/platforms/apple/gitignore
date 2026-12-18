@@ -1,0 +1,6 @@
+Signing.xcconfig
+# saola:build viết lại (chứa đường dẫn của máy)
+SaolaPackages/
+fonts/
+xcuserdata/
+*.xcuserstate

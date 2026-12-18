@@ -96,7 +96,9 @@ impl<T: Serialize> SaolaPage<T> {
         };
         let auth = self.auth.unwrap_or_else(|| ClientAuthProjection::guest("web"));
         if wants_saola_json(request) {
-            return Envelope::new(self.data).view(self.view).auth(auth).view_revision(self.revision).into_response();
+            let envelope = Envelope::new(self.data).view(self.view).auth(auth).view_revision(self.revision).locale(locale);
+            let has_site = self.site.as_object().is_some_and(|o| !o.is_empty());
+            return if has_site { envelope.site(self.site) } else { envelope }.into_response();
         }
 
         let template = laravel::view::exists(&self.view).then(|| self.view.clone());
@@ -185,6 +187,12 @@ pub async fn boot_config(request: &Request, context: &str, revision: &str, local
 
 /// `GET /_saola/context/{context}`: what the client needs to switch into another context without a reload.
 pub async fn context_state(request: &Request, context: &str, revision: &str) -> laravel::Result<Response> {
+    context_state_with_site(request, context, revision, Value::Null).await
+}
+
+/// [`context_state`] carrying the context's public settings as `systemData.__site`: a client that never loads a
+/// document (a native app) reads `__site` from here, so pass the same object the pages give `SaolaPage::site`.
+pub async fn context_state_with_site(request: &Request, context: &str, revision: &str, site: Value) -> laravel::Result<Response> {
     let registry = laravel::resolve::<ContextRegistry>().await?;
     if !registry.contexts().iter().any(|spec| spec.slug == context) {
         return Err(laravel::abort(404));
@@ -194,6 +202,9 @@ pub async fn context_state(request: &Request, context: &str, revision: &str) -> 
     state.routes = routing.routes;
     state.links = routing.links;
     state.contexts = routing.contexts;
+    if !site.is_null() {
+        state.system_data.insert("__site".to_owned(), site);
+    }
     if let Ok(share) = laravel::resolve::<ClientShare>().await {
         state.shared_data = share.export(request).into_iter().collect();
     }
@@ -214,6 +225,24 @@ async fn client_i18n(context: &str, locale: &str) -> Option<Value> {
         .collect();
     value.as_object_mut()?.insert("messages".to_owned(), Value::Object(messages));
     Some(value)
+}
+
+/// The language scope a packaged client carries: the context's own locales listed in `dist.locales` of `sao.config.json`
+/// (the first one is the default), so an app with no server to ask still has every text. Unset: the fallback locale only.
+async fn dist_i18n(context: &str) -> Option<Value> {
+    let config: Value = std::fs::read_to_string("sao.config.json").ok().and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default();
+    let locales: Vec<&str> = config["dist"]["locales"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    let Some((first, rest)) = locales.split_first() else { return client_i18n(context, "").await };
+    let mut merged = client_i18n(context, first).await?;
+    for locale in rest {
+        let extra = client_i18n(context, locale).await?;
+        for key in ["catalogs", "messages"] {
+            if let (Some(into), Some(from)) = (merged[key].as_object_mut(), extra[key].as_object()) {
+                into.extend(from.iter().map(|(k, v)| (k.clone(), v.clone())));
+            }
+        }
+    }
+    Some(merged)
 }
 
 /// `ssrData`: for the page and each layout above it, the id the server rendered it with, so the client claims the right DOM
@@ -258,7 +287,7 @@ pub async fn dist_runtime(contexts: &[String]) -> Value {
             json!({
                 "routes": routing.routes,
                 "href": { "context": context, "links": routing.links, "contexts": routing.contexts, "primary": routing.primary },
-                "i18n": client_i18n(context, "").await,
+                "i18n": dist_i18n(context).await,
                 "view": { "contextViews": context, "revision": "", "systemData": system },
             }),
         );

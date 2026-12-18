@@ -13,6 +13,7 @@ const FILES: &[(&str, &str)] = &[
     (".agents/saola/multi-platform-config.md", include_str!("../.agents/saola/multi-platform-config.md")),
     (".agents/saola/naming.md", include_str!("../.agents/saola/naming.md")),
     (".agents/saola/design-template.md", include_str!("../.agents/saola/design-template.md")),
+    (".agents/saola/native.md", include_str!("../.agents/saola/native.md")),
     (".claude/skills/saola-plan/SKILL.md", include_str!("../.agents/skills/saola-plan/SKILL.md")),
     (".claude/skills/saola-name/SKILL.md", include_str!("../.agents/skills/saola-name/SKILL.md")),
     (".claude/skills/saola-urls-and-auth/SKILL.md", include_str!("../.agents/skills/saola-urls-and-auth/SKILL.md")),
