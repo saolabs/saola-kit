@@ -111,7 +111,7 @@ pub fn plan(targets: &[&str], app: &str) -> Vec<Step> {
                         .skip_if_in("package.json", "\"@saolabs/client\""),
                 );
                 steps.push(
-                    Step::new(".", "npm", &["install", "-D", "@saolabs/builder@^1.13"], "sao-web and sao-dist builds")
+                    Step::new(".", "npm", &["install", "-D", "@saolabs/builder@^1.14"], "sao-web and sao-dist builds")
                         .skip_if_in("package.json", "\"@saolabs/builder\""),
                 );
                 // A project that already pins Vite (the Laravel for Rust skeleton overrides it) keeps its own.
@@ -464,7 +464,7 @@ mod tests {
         assert!(lines.iter().any(|l| l == "cargo add saola-kit --features page"));
         assert!(lines.iter().any(|l| l == "cargo install saola-compiler"));
         assert!(lines.iter().any(|l| l == "npm install @saolabs/client"));
-        assert!(lines.iter().any(|l| l == "npm install -D @saolabs/builder@^1.13"));
+        assert!(lines.iter().any(|l| l == "npm install -D @saolabs/builder@^1.14"));
         assert!(lines.iter().any(|l| l == "npm install -D vite@^7"));
     }
 
@@ -517,7 +517,7 @@ mod tests {
         std::fs::write(dir.join("package.json"), r#"{"name":"x","dependencies":{"@saolabs/client":"1"}}"#).unwrap();
         let steps = plan(&["web"], "demo");
         let client = steps.iter().find(|s| s.args.contains(&"@saolabs/client".to_string())).unwrap();
-        let builder = steps.iter().find(|s| s.args.contains(&"@saolabs/builder@^1.13".to_string())).unwrap();
+        let builder = steps.iter().find(|s| s.args.contains(&"@saolabs/builder@^1.14".to_string())).unwrap();
         assert!(already_done(&dir, client));
         assert!(!already_done(&dir, builder));
         std::fs::remove_dir_all(dir).ok();

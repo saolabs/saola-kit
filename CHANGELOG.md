@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+- **Breaking** (platform) The Apple project now lives in `platforms/apple` (one Xcode project for iOS and macOS). Move your edits from `platforms/ios`, or set `"platformDir": "platforms/ios"` on the target.
+- (platform) Real Xcode and Android Studio projects with their own signing configuration; files you edit are never overwritten.
+- (add) Installs `@saolabs/builder` 1.14; native builds need `saola-compiler` 0.0.11 and `saola-native` 0.4.1.
+
+
 ## 0.6.1
 - (agents) `.agents/saola/presentation.md`: every `.sao` declaration (`@import`, `@use`, `@props`, `@state`/`@computed`, `@const`/`@let`, `@asset`) goes at the top of the file outside `<script>`; `<script setup>` holds only functions and lifecycle hooks. View inputs use `@props`; `@vars` stays only in older views.
 
