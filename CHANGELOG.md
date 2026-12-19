@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+- **Breaking**: requires `laravel-rust` 0.4 and `saola-permission` 0.4. `SanctumGuard::user` takes `&mut Request`, as the 0.4 `RequestGuard` trait does. See the `laravel-rust` upgrade guide (validation `one_of`/`contains` take arrays, `laravel::str::Ulid` is lowercase).
+- (agents) `saola:agents` also installs the `saola-ui` and `saola-native` skills and adds `saola-ui` guidance.
+
 ## 0.7.0
 - **Breaking** (platform) The Apple project now lives in `platforms/apple` (one Xcode project for iOS and macOS). Move your edits from `platforms/ios`, or set `"platformDir": "platforms/ios"` on the target.
 - (platform) Real Xcode and Android Studio projects with their own signing configuration; files you edit are never overwritten.

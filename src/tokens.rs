@@ -465,7 +465,7 @@ impl<U: Authenticatable> SanctumGuard<U> {
 impl<U: Authenticatable> RequestGuard for SanctumGuard<U> {
     type User = U;
 
-    async fn user(&self, request: &Request) -> laravel::Result<Option<U>> {
+    async fn user(&self, request: &mut Request) -> laravel::Result<Option<U>> {
         let Some(bearer) = request.bearer_token() else {
             return Ok(None);
         };
