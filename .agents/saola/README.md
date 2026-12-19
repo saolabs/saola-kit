@@ -11,5 +11,6 @@ Use these conventions when creating or extending a Laravel for Rust application 
 7. Read [Project layout for web, desktop and mobile](project-layout.md) before creating a file or folder, adding a platform, or deciding where UI code belongs: `src/` (server), `resources/saola/` (what you write), `platforms/` (per-platform projects), `build/` (generated, never edited).
 8. Read [Multi-platform and multi-app configuration](multi-platform-config.md) when mapping `web`, `desktop`, `mobile`, `ios`, `android`, or multiple apps (`user`, `admin`) to contexts in `sao.config.json`: scaffold via CLI (`saola:config:init`, `saola:context:add`, `saola:app:add`, `saola:app:target` or `sao-config`) and verify with `saola:config:show`.
 9. Read [Writing views that compile to native apps](native.md) before writing or fixing a view, script or stylesheet that ships to a native iOS, Android, macOS, Linux or Windows target, and before touching anything under `platforms/*/generated/`.
+10. Read [Building UI with saola-ui](ui.md) before building or changing a screen: which component to use and where its props are listed.
 
 A product brief supplies actors, outcomes and constraints. The conventions below supply the default implementation structure. Record unresolved product decisions when they change who may perform an action, what gets stored or what users will experience.
