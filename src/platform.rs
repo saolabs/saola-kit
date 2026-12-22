@@ -560,6 +560,9 @@ if (rootProject.file("saola-ui-libraries.app.gradle.kts").exists()) apply(from =
 }
 
 fn android_manifest_xml(app_name: &str) -> String {
+    // scheme của app = tên viết thường chỉ giữ chữ và số ("Lamson Rust" → lamsonrust)
+    let scheme: String = app_name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase();
+    let scheme = if scheme.is_empty() { "saolaapp".to_owned() } else { scheme };
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -573,10 +576,18 @@ fn android_manifest_xml(app_name: &str) -> String {
         <activity
             android:name=".SaolaNativeActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- đăng nhập bên thứ ba (App.Auth.oauth) trả về `{scheme}://…` -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="{scheme}" />
             </intent-filter>
         </activity>
     </application>
@@ -2225,6 +2236,8 @@ mod tests {
         assert!(rep.created.contains(&"platforms/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml".to_owned()));
         assert!(rep.created.contains(&"platforms/android/app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.png".to_owned()));
 
+        let manifest = fs::read_to_string(root.join("platforms/android/app/src/main/AndroidManifest.xml")).unwrap();
+        assert!(manifest.contains(r#"android:scheme="saolatodo""#) && manifest.contains(r#"launchMode="singleTask""#), "the app scheme brings third-party sign-in back");
         assert!(root.join("platforms/android/gradlew").is_file());
         assert!(root.join("platforms/android/gradle/wrapper/gradle-wrapper.jar").is_file());
         let ignore = fs::read_to_string(root.join("platforms/android/.gitignore")).unwrap();

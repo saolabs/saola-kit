@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.1 - 2026-12-22
+- (android) The scaffolded manifest sets the Activity to `singleTask` and registers the app scheme (app name lower-cased, letters and digits only) so `App.Auth.oauth` can return from the system browser. Existing projects: add the `launchMode` and the `VIEW`/`BROWSABLE` intent-filter by hand.
+
 ## 0.8.0
 - **Breaking**: requires `laravel-rust` 0.4 and `saola-permission` 0.4. `SanctumGuard::user` takes `&mut Request`, as the 0.4 `RequestGuard` trait does. See the `laravel-rust` upgrade guide (validation `one_of`/`contains` take arrays, `laravel::str::Ulid` is lowercase).
 - (agents) `saola:agents` also installs the `saola-ui` and `saola-native` skills and adds `saola-ui` guidance.
