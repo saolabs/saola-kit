@@ -2,7 +2,7 @@
 //!
 //! A library is any Cargo dependency whose `Cargo.toml` has `[package.metadata.saola] ui = "<prefix>"`. It is used
 //! in place (registry, `path =` or `git =` alike, never copied): `cargo metadata` gives its directory, its manifest
-//! (`resources/<…>.json`) says where the Swift sources, the Kotlin module and the fonts live. The result is written to
+//! (`saola-ui.json`) says where the Swift sources, the Kotlin module and the fonts live. The result is written to
 //! `storage/saola/ui-libraries.json`, which `rust-saoc` reads through `SAOLA_UI_LIBS`.
 
 use std::fs;
@@ -20,12 +20,14 @@ pub struct UiLib {
     pub name: String,
     pub crate_name: String,
     pub version: String,
-    /// The library's `resources/` directory (holds the manifest).
+    /// The library's directory, the one that holds the manifest.
     pub root: PathBuf,
     pub swift_module: Option<String>,
     pub swift_sources: Option<PathBuf>,
     pub kotlin_module: Option<PathBuf>,
     pub fonts: Vec<PathBuf>,
+    /// Crate names it depends on: a library built on saola-ui needs its Swift module too.
+    pub depends: Vec<String>,
 }
 
 /// Libraries among the project's dependencies. A project without `Cargo.toml` has none.
@@ -55,7 +57,8 @@ pub fn from_metadata(meta: &Value, renames: &Value) -> Result<Vec<UiLib>, String
         let Some(prefix) = saola["ui"].as_str() else { continue };
         let crate_name = pkg["name"].as_str().unwrap_or_default().to_string();
         let Some(dir) = pkg["manifest_path"].as_str().and_then(|p| Path::new(p).parent()) else { continue };
-        let root = dir.join(saola["resources"].as_str().unwrap_or("resources"));
+        // `components()` drops the `.` of `resources = "."`
+        let root: PathBuf = dir.join(saola["resources"].as_str().unwrap_or("resources")).components().collect();
         let manifest_rel = saola["manifest"].as_str().map(|m| dir.join(m));
         let manifest_path = manifest_rel.filter(|p| p.is_file()).unwrap_or_else(|| root.join(format!("{prefix}.json")));
         let manifest: Value = fs::read_to_string(&manifest_path)
@@ -81,6 +84,7 @@ pub fn from_metadata(meta: &Value, renames: &Value) -> Result<Vec<UiLib>, String
             swift_sources: rel("swiftSources"),
             kotlin_module: rel("kotlinModule"),
             fonts: manifest["fonts"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).map(|f| root.join(f)).collect(),
+            depends: pkg["dependencies"].as_array().into_iter().flatten().filter_map(|d| d["name"].as_str().map(String::from)).collect(),
             root,
         });
     }
@@ -207,6 +211,20 @@ mod tests {
         let reg = write_registry(&d, &libs).unwrap();
         let v: Value = serde_json::from_str(&fs::read_to_string(reg).unwrap()).unwrap();
         assert_eq!(v["saolaui"]["root"], d.join("resources").to_string_lossy().as_ref());
+    }
+
+    #[test]
+    fn library_at_the_crate_root() {
+        let d = tmp("root");
+        fs::write(d.join("saola-ui.json"), r#"{"specVersion":1,"swiftModule":"AcmeUI","swiftSources":"swift/Sources/AcmeUI","fonts":["assets/fonts/a.ttf"],"components":{}}"#).unwrap();
+        let meta = json!({ "packages": [{ "name": "acme-ui", "version": "0.1.0", "manifest_path": d.join("Cargo.toml").to_string_lossy(),
+            "dependencies": [{ "name": "saola-ui" }],
+            "metadata": { "saola": { "ui": "acmeui", "resources": ".", "manifest": "saola-ui.json" } } }] });
+        let l = &from_metadata(&meta, &Value::Null).unwrap()[0];
+        assert_eq!(l.root.as_os_str(), d.as_os_str());
+        assert_eq!(l.swift_sources.as_deref(), Some(d.join("swift/Sources/AcmeUI").as_path()));
+        assert_eq!(l.fonts, vec![d.join("assets/fonts/a.ttf")]);
+        assert_eq!(l.depends, ["saola-ui"]);
     }
 
     #[test]

@@ -95,7 +95,9 @@ pub fn sync_packages(plat_dir: &Path, native_dir: &Path, ui_libs: &[UiLib]) -> s
         let (Some(module), Some(dir)) = (&lib.swift_module, &lib.swift_sources) else { continue };
         link(module, dir)?;
         modules.push(format!("\"{module}\""));
-        targets.push(format!("        .target(name: \"{module}\", dependencies: [\"SaolaNative\"]),"));
+        let mut needs = vec!["\"SaolaNative\"".to_owned()];
+        needs.extend(ui_libs.iter().filter(|l| lib.depends.contains(&l.crate_name) && l.swift_sources.is_some()).filter_map(|l| l.swift_module.as_ref()).map(|m| format!("\"{m}\"")));
+        targets.push(format!("        .target(name: \"{module}\", dependencies: [{}]),", needs.join(", ")));
     }
     fs::write(
         package.join("Package.swift"),
