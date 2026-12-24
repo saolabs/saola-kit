@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.2 - 2026-12-24
+- (ui) UI libraries may keep their manifest at the crate root (`[package.metadata.saola] resources = "."`), as `saola-ui` 0.3 does.
+- (platform) Apple: a UI library built on another one (for example on `saola-ui`) gets that library's Swift module as a target dependency.
+
 ## 0.8.1 - 2026-12-22
 - (android) The scaffolded manifest sets the Activity to `singleTask` and registers the app scheme (app name lower-cased, letters and digits only) so `App.Auth.oauth` can return from the system browser. Existing projects: add the `launchMode` and the `VIEW`/`BROWSABLE` intent-filter by hand.
 
