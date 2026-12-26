@@ -4,6 +4,9 @@ use laravel::console::{Console, command};
 use std::{fs, path::Path};
 
 const PROVIDER: &str = "crate::saola::provider()";
+const CONFIGURE: &str = "Application::configure()";
+/// Browser pages and native apps write without a CSRF token.
+const SAME_ORIGIN: &str = "\n        .with_middleware(|middleware, _| saola_kit::origin::SameOrigin::new().install(middleware))";
 const CONTEXTS: [&str; 3] = ["web", "app", "mobile"];
 
 /// Scaffold the contexts, a first page and the HTML shell of a new Saola app.
@@ -48,6 +51,9 @@ fn use_app_provider(app_rs: &str) -> Option<String> {
         return None;
     }
     let mut out = format!("{}{PROVIDER}{}", &app_rs[..at], &app_rs[at + len..]);
+    if !out.contains("SameOrigin") {
+        out = out.replacen(CONFIGURE, &format!("{CONFIGURE}{SAME_ORIGIN}"), 1);
+    }
     let import = "use saola_kit::SaolaServiceProvider;\n";
     if out.replacen(import, "", 1).find("SaolaServiceProvider").is_none() {
         out = out.replacen(import, "", 1);
@@ -134,5 +140,11 @@ mod tests {
     fn a_configured_or_missing_provider_is_left_alone() {
         assert!(use_app_provider("x.add(SaolaServiceProvider::new()\n    .with_module(A));").is_none());
         assert!(use_app_provider("fn configure() {}").is_none());
+    }
+
+    #[test]
+    fn a_new_app_checks_the_origin_instead_of_a_token() {
+        let app = use_app_provider("Application::configure()\n        .with_providers(|p| p.add(SaolaServiceProvider::new()))").unwrap();
+        assert_eq!(app, format!("Application::configure(){SAME_ORIGIN}\n        .with_providers(|p| p.add(crate::saola::provider()))"));
     }
 }

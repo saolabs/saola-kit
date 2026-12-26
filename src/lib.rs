@@ -22,6 +22,7 @@ pub mod i18n;
 pub mod masks;
 #[cfg(feature = "module")]
 pub mod module;
+pub mod origin;
 #[cfg(feature = "page")]
 pub mod page;
 #[cfg(feature = "repository")]

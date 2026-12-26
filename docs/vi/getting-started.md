@@ -138,7 +138,7 @@ cargo run -- saola:platform:init
 ## Bước 5: Xây dựng module backend & màn hình `.sao`
 
 1. **Đặt tên route theo context**:
-   - Route `web.*`: dùng session cookie + CSRF.
+   - Route `web.*`: dùng session cookie; request ghi do `SameOrigin` kiểm (không có token CSRF).
    - Route `api.*`: dùng `Authorization: Bearer` qua `SanctumGuard<User>` (`tokens` feature). Không trộn xác thực cookie vào `/api/*` và không nhúng token vào HTML SSR.
    - Gắn `.page("<ctx>.modules.<module>.<view>")` cho route trang:
      ```rust

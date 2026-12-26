@@ -140,7 +140,7 @@ cargo run -- saola:platform:init
 ## Step 5: Build Backend Modules & Portable `.sao` Views
 
 1. **Name every route with its context**:
-   - Web routes (`web.*`): encrypted session cookie + CSRF.
+   - Web routes (`web.*`): encrypted session cookie; writes are checked by `SameOrigin` (no CSRF token).
    - API routes (`api.*`): `Authorization: Bearer` via `SanctumGuard<User>` (`tokens` feature). Never mix cookie auth onto `/api/*` or bearer tokens into SSR HTML.
    - Attach `.page("<ctx>.modules.<module>.<view>")` to every page route:
      ```rust

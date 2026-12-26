@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.3 - 2026-12-26
+- (origin) New `saola_kit::origin::SameOrigin`: refuses a state-changing request made by a page of another website, from `Sec-Fetch-Site` and `Origin`, in place of the framework's CSRF token check. Native apps, which send neither header, no longer get `403 CSRF token mismatch`. Existing apps add `.with_middleware(|middleware, _| SameOrigin::new().install(middleware))`.
+- (install) `saola:install` wires it into a new app.
+
 ## 0.8.2 - 2026-12-24
 - (ui) UI libraries may keep their manifest at the crate root (`[package.metadata.saola] resources = "."`), as `saola-ui` 0.3 does.
 - (platform) Apple: a UI library built on another one (for example on `saola-ui`) gets that library's Swift module as a target dependency.

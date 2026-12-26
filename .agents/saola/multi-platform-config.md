@@ -25,7 +25,7 @@ Under `resources/saola/{context}/`, every context uses one of 3 canonical layout
   - `ios` / `android` → `mobile` → `app.context`
   - `web` → `web` (default mode `ssr`; use `{ "context": "admin", "mode": "spa" }` for a static SPA panel)
 - **Authentication**:
-  - `web` SSR uses cookie session + CSRF (`mode: "cookie"`).
+  - `web` SSR uses cookie session + the `SameOrigin` check (`mode: "cookie"`).
   - Non-SSR targets (`desktop`, `mobile`, `ios`, `android`, `spa`) default to `mode: "bearer"`.
 - **Folders**:
   - Single app: `platforms/<engine|target>/` and `build/<bucket>/<context>/`.

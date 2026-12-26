@@ -24,7 +24,8 @@ Mandatory rules. Full reasoning: `docs/URL_AND_ROUTE_RULES.md` in the Saola ecos
 
 ## Authentication
 
-- A server-rendered page (SSR + hydration) uses the cookie session with CSRF. Never put a token in HTML, `APP_CONFIGS` or storage readable by script.
+- No platform sends a CSRF token. `saola_kit::origin::SameOrigin` (installed in `with_middleware`) refuses writes made by a page of another website, judged from `Sec-Fetch-Site` and `Origin`; a native app sends neither and passes. Never read `meta[name="csrf-token"]`, set `X-CSRF-TOKEN` or add `_token` in a view or service, and never add a path exception for a webhook. A static site or web-view shell on another origin is named in `SameOrigin::new().trust([..])`.
+- A server-rendered page (SSR + hydration) uses the cookie session. Never put a token in HTML, `APP_CONFIGS` or storage readable by script.
 - A dist/app/mobile build uses a short-lived access token (minutes) plus a refresh token that is spent on every use (`TokenStore::issue_pair`, `rotate`, `revoke_family`). A refresh token never authenticates a request; replaying a spent one revokes that device's login.
 - Routes in the `api` group accept bearer tokens only and create no session. A bearer guard is restricted to its own `tokenable_type`.
 - Login endpoints are rate limited per account and address, answer identically for an unknown account and a wrong password, and cost one hash check in both cases.

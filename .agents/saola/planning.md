@@ -14,7 +14,7 @@ Ask in rounds of at most four questions, one theme per round, each with a propos
 2. **Surfaces, presentation mode, and delivery.** Which contexts exist (`web`, `app`, `mobile`, `admin`, `api`). For each context, decide whether it uses **Direct views (`standalone`)** (default for mobile/desktop/admin), **System themes (`theme`)**, or **Admin-managed themes (`admin-theme`)** (see [presentation.md](presentation.md)). Decide engines (`ssr`, `spa`, `tauri`, `electron`, `swiftui`, `compose`), offline needs, and languages.
 3. **Domain and data.** Entities and their relations, who owns each record, tenancy, lifecycle states and legal transitions, volumes, retention and deletion, files and media.
 4. **Behaviour.** The three to seven main flows end to end, permissions per action, notifications and mail, background jobs, integrations (payment, AI, third-party APIs).
-5. **Authentication.** Who signs in and how. Server-rendered pages use a cookie session with CSRF; static, desktop and mobile builds use a short access token with a rotating refresh token. Social login, roles, device sessions.
+5. **Authentication.** Who signs in and how. Server-rendered pages use a cookie session; static, desktop and mobile builds use a short access token with a rotating refresh token. Social login, roles, device sessions.
 6. **Quality.** Security and privacy duties, performance targets, accessibility, translated URL slugs per language, hosting and deployment.
 
 ## 2. Read back

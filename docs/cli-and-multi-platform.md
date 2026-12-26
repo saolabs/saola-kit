@@ -147,7 +147,7 @@ cargo run -- saola:agents [--dir .agents/saola] [--force] [--dry-run]
   - `web` -> `web`
 - **Engine defaults**: `desktop` and `mobile` default to `tauri`; `web` defaults to `ssr` (or `spa` when `mode: "spa"`).
 - **Auth defaults**:
-  - `web` (`ssr`): `mode: "cookie"` (encrypted cookie + CSRF).
+  - `web` (`ssr`): `mode: "cookie"` (encrypted cookie + `SameOrigin` check).
   - `desktop`, `mobile`, `ios`, `android`, `macos`, `windows`, `linux`, and `web` (`spa`): `mode: "bearer"`.
 
 ---

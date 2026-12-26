@@ -147,7 +147,7 @@ cargo run -- saola:agents [--dir .agents/saola] [--force] [--dry-run]
   - `web` -> `web`
 - **Engine**: `desktop` và `mobile` mặc định dùng `tauri`; `web` mặc định dùng `ssr` (hoặc `spa` nếu `mode: "spa"`).
 - **Xác thực**:
-  - `web` (`ssr`): `mode: "cookie"` (cookie mã hóa + CSRF).
+  - `web` (`ssr`): `mode: "cookie"` (cookie mã hóa + kiểm nguồn `SameOrigin`).
   - `desktop`, `mobile`, `ios`, `android`, `macos`, `windows`, `linux` và `web` (`spa`): `mode: "bearer"`.
 
 ---
