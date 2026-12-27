@@ -67,7 +67,13 @@ pub fn bundle_id_to_package(bundle_id: &str) -> String {
 }
 
 /// Compute a POSIX relative path from `from_dir` to `to_path` without requiring either to exist.
+/// When only one of them is absolute, the other is taken from the working directory.
 pub fn relative_path(from_dir: &Path, to_path: &Path) -> String {
+    if from_dir.is_absolute() != to_path.is_absolute()
+        && let (Ok(from), Ok(to)) = (std::path::absolute(from_dir), std::path::absolute(to_path))
+    {
+        return relative_path(&from, &to);
+    }
     let normalize = |p: &Path| -> Vec<String> {
         let mut stack = Vec::new();
         for comp in p.components() {
@@ -2320,6 +2326,32 @@ mod tests {
         assert!(synced.contains("\"frontendDist\": \"../../../../build/admin/tauri/admin\""), "{synced}");
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn android_finds_an_absolute_saola_native_from_a_relative_project_root() {
+        let cwd = std::env::current_dir().unwrap();
+        let native = "../../../saola-native/kotlin/saolanative";
+        assert_eq!(relative_path(Path::new("./platforms/android"), &cwd.join("../saola-native/kotlin/saolanative")), native);
+        assert_eq!(relative_path(&cwd.join("platforms/android"), Path::new("../saola-native/kotlin/saolanative")), native);
+
+        // the commands run with root "."; `saola-native` comes from an absolute `path` in Cargo.toml (or SAOLA_NATIVE_DIR)
+        let base = tmp_root("mixed-paths");
+        let root = PathBuf::from(relative_path(&cwd, &base)).join("a/b/app");
+        let native = base.join("vendor/saola-native");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(native.join("kotlin/saolanative")).unwrap();
+        fs::write(root.join("Cargo.toml"), format!("saola-native = {{ path = \"{}\" }}", native.display())).unwrap();
+        let mut cfg = init_config(json!({}), "split-mobile", Some("Todo"), Some("org.test.todo"), None, false).unwrap();
+        cfg["apps"]["main"]["targets"]["android"] = json!({ "context": "mobile", "engine": "compose" });
+        let target = resolve_target_shorthand(&cfg, "android").unwrap();
+        scaffold_target(&root, &cfg, &target, false, false).unwrap();
+
+        let plat = base.join("a/b/app/platforms/android");
+        let settings = fs::read_to_string(plat.join("settings.gradle.kts")).unwrap();
+        let dir = settings.split("file(\"").find(|s| s.starts_with("..")).and_then(|s| s.split('"').next()).unwrap();
+        assert!(plat.join(dir).is_dir(), "{settings}");
+        fs::remove_dir_all(base).unwrap();
     }
 
     #[test]
