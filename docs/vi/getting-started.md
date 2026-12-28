@@ -38,7 +38,7 @@ Rồi để `saola:install` làm phần còn lại:
 cargo run -- saola:install
 ```
 
-Lệnh này tạo `src/saola.rs` (các context `web`, `app`, `mobile`, `api` và route `/`), một màn hình `.sao` và `app.css` cho mỗi context, tệp vỏ `resources/views/_system/app.html`, rồi bỏ route chào mừng của skeleton trên `/`. Nó không ghi đè tệp đã có. Layout gốc (`layouts/*`) và trang độc lập (`modules/*` không có `@extends`) tự động được bọc trong tệp vỏ khi biên dịch SSR.
+Lệnh này tạo `src/saola.rs` (các context `web`, `app`, `mobile`, `api` và route `/`), một màn hình `.sao` và `app.css` cho mỗi context, tệp vỏ `resources/views/_system/app.html`, rồi bỏ route chào mừng của skeleton trên `/`. Cho phần chạy trong trình duyệt, lệnh tạo entry Vite `resources/js/web.ts` và `vite.saola.ts` (các tên import như `@web/…`), rồi thêm cả hai vào `vite.config.ts` của skeleton; nếu bạn đã sửa tệp đó, lệnh in ra phần cần thêm. Nó không ghi đè tệp đã có. Layout gốc (`layouts/*`) và trang độc lập (`modules/*` không có `@extends`) tự động được bọc trong tệp vỏ khi biên dịch SSR.
 
 Phiên đăng nhập của skeleton nằm trong database: bật Postgres, đặt `DATABASE_URL` trong `.env` (ví dụ `postgres://postgres:matkhau@127.0.0.1:5432/laravel?sslmode=disable`), rồi `cargo run -- migrate`.
 
@@ -161,9 +161,8 @@ cargo run -- saola:platform:init
 ## Bước 6: Phát triển & kiểm thử cục bộ
 
 ```sh
-# 1. Build web (template SSR + public/saola/web), rồi chạy server
-cargo run -- saola:build web
-cargo run -- serve
+# 1. Web: server, queue, Vite và trình biên dịch .sao
+npm run dev
 
 # 2. Chạy Desktop Tauri chế độ dev (hot reload)
 cargo run -- saola:build desktop --codegen-only
@@ -175,17 +174,24 @@ cargo run -- saola:build ios --platform macos --no-installer
 cargo run -- saola:build android
 ```
 
+`npm run dev` biên dịch tệp `.sao` khi bạn lưu (`npm run build:sao` làm một lần): template vào `resources/views/<context>`, module client vào `resources/js/saola/<context>`. Commit cả hai. Sau đó Vite tự nạp lại trang. Cho production, `cargo run -- saola:build web` biên dịch view rồi chạy `npm run build`, ghi ra `public/build`.
+
 ---
 
 ## Bước 7: Đóng gói phát hành (Release) & CI đa hệ điều hành
 
 ### Build trực tiếp trên máy cá nhân
 
-Truyền `SAOLA_DIST_API_URL` trỏ tới domain API production khi build các bản cài đặt độc lập:
+Điền địa chỉ server vào `.env.production` (do `saola:config:init` và `saola:platform:init` tạo sẵn). Bản build có `--release` đọc tệp này cho mọi đích; build không có `--release` vẫn dùng địa chỉ local. Giá trị đặt trong shell hoặc CI được ưu tiên. Tệp này chỉ chứa cấu hình công khai: không để khóa bí mật ở đây, và commit tệp nếu CI build bản phát hành. Bản release còn trỏ `localhost` sẽ bị dừng.
+
+```dotenv
+# .env.production
+SAOLA_DIST_API_URL=https://api.example.com
+```
 
 ```sh
 # Build mọi target đang bật tương thích với OS hiện tại
-SAOLA_DIST_API_URL=https://api.example.com cargo run -- saola:build all --release
+cargo run -- saola:build all --release
 
 # Hoặc build riêng từng nền tảng:
 cargo run -- saola:build desktop --release                 # -> build/desktop/ (.dmg/.app, .msi/.exe, .deb/.AppImage/.rpm)

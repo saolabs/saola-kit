@@ -81,6 +81,8 @@ cargo run -- saola:config:show [app|app:target] [--json] [--config sao.config.js
 
 Với preset `native`, `saola:add native` tạo các dự án native đã cấu hình. Preset `default` vẫn dùng Tauri.
 
+`web` (mọi target khác đều kèm nó) còn thêm `serverViews` vào `sao.config.json`, script npm `build:sao` và `dev:sao`, tiến trình `sao` trong script `dev` của skeleton, và `/storage/saola` vào `.gitignore`. Script và mục `serverViews` bạn tự đặt được giữ nguyên.
+
 Cài đặt thư viện, gói npm và mã vỏ nền tảng cho `web`, `electron`, `native`, `ios`, `android`.
 
 ```sh
@@ -158,7 +160,7 @@ cargo run -- saola:agents [--dir .agents/saola] [--force] [--dry-run]
 
 | Target / Engine | Đường dẫn đầu ra |
 | --- | --- |
-| `web` (`ssr`) | `public/saola/<context>/` (bundle) + `resources/views/<context>/` (template Jinja) |
+| `web` (`ssr`) | `public/build/` (Vite) + `resources/views/<context>/` (template Jinja); không có entry `resources/js/<context>.ts` thì bundle nằm ở `public/saola/<context>/` |
 | `web` (`spa`) | `build/web/` (gói SPA) + `platforms/web/generated/` (JS) |
 | `desktop` (`tauri`) | `build/desktop/*.app`, `*.dmg`, `*.msi`, `*-setup.exe`, `*.deb`, `*.AppImage`, `*.rpm` (gói frontend tạm trong `build/tauri/<context>/`) |
 | `desktop` (`electron`) | `build/electron/<context>/` (chạy bằng `platforms/electron/main.mjs`) |

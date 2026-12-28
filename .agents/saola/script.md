@@ -5,15 +5,17 @@
 ## Check before you finish
 
 ```sh
-rust-saoc lint resources/saola        # fast: syntax errors and web-only APIs, file:line:column
-sao-check                             # strict types (TypeScript without the DOM), file:line:column
+saola check                 # syntax errors, web-only APIs and strict types (TypeScript without the DOM), file:line:column
+saola check <path...>       # only these files or folders
 ```
 
-`sao-check` ships with `@saolabs/builder`. With no arguments it checks `resources/saola/app` and `resources/saola/_app`.
+`saola` ships with `@saolabs/builder` (1.17 or newer): run `./node_modules/.bin/saola check`, or install it once for the terminal with `npm install -g @saolabs/builder` (it then runs the version the project pins). Do not use `npx saola`: that npm package is not Saola's. With no path it lints `resources/saola` and type-checks `resources/saola/app` and `resources/saola/_app`; it prints what it skips. It replaces running `rust-saoc lint` and `sao-check` one after the other.
 
-- Old violations are listed in `sao-check.baseline.json` and only warn. A new file, or a file with more errors than recorded, fails. Never raise the baseline to get a change through; lower it (`sao-check --update-baseline`) after fixing files.
-- `sao-check --all` lists the old ones too.
-- `rust-saoc lint --strict-portable` turns web API warnings into errors. A line with `sao-allow-web: <reason>` is exempt from the lint.
+- Old type errors are listed in `sao-check.baseline.json` and only warn. A new file, or a file with more errors than recorded, fails. Never raise the baseline to get a change through; lower it (`saola check --update-baseline`) after fixing files.
+- `saola check --all` lists the old ones too.
+- `saola check --strict-portable` turns web API warnings into errors. A line with `sao-allow-web: <reason>` is exempt from the lint.
+
+While `npm run dev` runs, saving a `.sao` file compiles it; the `sao` lines of its output show views that fail. That is not a type check: still run `saola check`. What gets written where: [project-layout.md](project-layout.md#views-the-server-renders-works-today).
 
 ## Rules
 

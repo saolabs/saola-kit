@@ -23,6 +23,7 @@ my-app/
 ├── src/                    SERVER (Rust). One server for every platform.
 ├── database/  storage/  tests/
 ├── resources/saola/        WHAT YOU WRITE: views, components, scripts, styles.
+├── resources/views/<context>/  resources/js/saola/<context>/   compiled from it for the server: commit, never edit   (works today)
 ├── platforms/              PLATFORM SOURCE, one folder per platform.
 │   ├── web/                generated/ = compiled client JS/TS and server templates   (planned; today `.generated/`)
 │   ├── tauri/              src-tauri/ = Tauri project: desktop + iOS + Android in a WebView   (works today)
@@ -34,6 +35,24 @@ my-app/
 ```
 
 Rule of thumb: you write `resources/saola/`; a platform's source lives in `platforms/`; the toolchain's output goes to `build/`.
+
+### Views the server renders (works today)
+
+The server reads its templates from `resources/views/`, so the views of a server-rendered context are compiled there and committed: the server runs without Node. `serverViews` in `sao.config.json` (written by `saola:config:init` and `saola:add web`) lists the source folder of each such context.
+
+| Command | Does |
+|---|---|
+| `npm run build:sao` (`saola compile`) | writes `resources/views/<context>/**.html` and `resources/js/saola/<context>/views/**.ts`; deletes what no longer has a source |
+| `npm run dev` | server, queue, Vite and `npm run dev:sao` (`saola compile --watch`): saving a `.sao` file compiles it and the page reloads with the new server HTML and script |
+| `npm run build:sao -- --check` | writes nothing, fails when the output is older than its source (for CI) |
+| `cargo run -- saola:build web` | for production: `saola compile`, then `npm run build`, which writes the script and styles to `public/build/` |
+
+- The browser side of `web` is `resources/js/web.ts`, bundled by Vite with `resources/saola/web/assets/css/app.css`. It takes the compiled views, and `bootstrap.ts` in `resources/saola/_app/` and `resources/saola/web/app/` when they exist. `vite.saola.ts` gives Vite the names `@web/…`, `@sao/…` and `@saolaui/…`.
+- To render another context on the server: add it to `serverViews.contexts`, copy `web.ts` to `resources/js/<context>.ts`, add that and the context's `app.css` to `input` in `vite.config.ts`, and load both for that context in `resources/views/_system/app.html`.
+- A project whose shell loads `/saola/web/web.js` (made by an older saola-kit) has no `web.ts`: there `npm run dev` does not refresh the browser code, so run `cargo run -- saola:build web` after a change, and reload. To move it to Vite, replace those two tags with `{{ vite(["resources/saola/web/assets/css/app.css", "resources/js/web.ts"]) }}` and run `cargo run -- saola:install`.
+- One view that fails stops the whole compile and nothing is written: read the `sao` lines. A view that only runs in the browser is listed by its key (`web.modules.map.index`) in `resources/saola/csr-only.txt`.
+- `saola:add web` leaves a `dev` script you wrote as it is: add `"npm run dev:sao"` to it, or run that next to the server.
+- Code for native apps is not written by `saola compile`; it comes from `cargo run -- saola:build <target> --codegen-only`.
 
 ### `src/` (works today)
 The server: `src/modules/<domain>/`, routes per context, models. It answers every platform with the same JSON envelope (`{data, view?, auth?}`). Never add a second API for mobile; add a context or a DTO instead. See [architecture.md](architecture.md).

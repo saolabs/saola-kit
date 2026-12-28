@@ -181,7 +181,16 @@ pub fn register_ssr_helpers(
     };
     env.add_function("text", text_fn.clone());
     env.add_function("trans", text_fn.clone());
-    env.add_function("__", text_fn);
+    // The framework's mail views call its own `__("English text", name=…)`, translated in `lang/<locale>.json`: a key the
+    // catalog does not have is looked up there. A MiniJinja environment outside an application has no such function.
+    let framework = env.globals().find(|(name, _)| *name == "__").map(|(_, function)| function);
+    env.add_function("__", move |state: &State, key: &str, second: Option<JinjaValue>, third: Option<&str>| -> Result<String, JinjaError> {
+        let translated = match &framework {
+            Some(function) if third.is_none() => Some(function.call(state, &[JinjaValue::from(key)])?),
+            _ => None,
+        };
+        text_fn(state, key, second, third.or(translated.as_ref().and_then(JinjaValue::as_str)))
+    });
 
     env.add_function("truthy", |v: JinjaValue| truthy(&v));
     env.add_function("empty", |v: JinjaValue| empty(&v));

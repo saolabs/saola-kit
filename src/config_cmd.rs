@@ -63,6 +63,11 @@ fn target_group(target: &str) -> Option<&'static str> {
 }
 
 pub fn expand_env_template(value: &str) -> String {
+    expand_template(value, &|name| std::env::var(name).ok())
+}
+
+/// [`expand_env_template`] with the variables `lookup` knows.
+pub(crate) fn expand_template(value: &str, lookup: &dyn Fn(&str) -> Option<String>) -> String {
     let mut out = String::with_capacity(value.len());
     let mut rest = value;
     while let Some(start) = rest.find("${") {
@@ -74,11 +79,11 @@ pub fn expand_env_template(value: &str) -> String {
         };
         let expr = &after[..end];
         if let Some((var, fallback)) = expr.split_once(":-") {
-            match std::env::var(var) {
-                Ok(v) if !v.is_empty() => out.push_str(&v),
-                _ => out.push_str(&expand_env_template(fallback)),
+            match lookup(var) {
+                Some(v) if !v.is_empty() => out.push_str(&v),
+                _ => out.push_str(&expand_template(fallback, lookup)),
             }
-        } else if let Ok(v) = std::env::var(expr) {
+        } else if let Some(v) = lookup(expr) {
             out.push_str(&v);
         }
         rest = &after[end + 1..];
@@ -510,6 +515,33 @@ pub fn resolve_context_paths(config: &Value, context: &str) -> Result<ContextSou
     Ok(ContextSourcePaths { views_dir, css_dir })
 }
 
+/// Lists every context served as server-rendered pages in `serverViews`: the `.sao` folder `saola compile` reads, and where it
+/// writes the client modules and the templates `SaolaPage` renders. Entries that exist are left alone. True when it added one.
+pub(crate) fn ensure_server_views(config: &mut Value) -> Result<bool, String> {
+    let mut contexts = Map::new();
+    for target in resolve_all_apps(config)?.iter().filter(|t| t.engine == "ssr") {
+        contexts.insert(target.context.clone(), json!([resolve_context_paths(config, &target.context)?.views_dir]));
+    }
+    if contexts.is_empty() {
+        return Ok(false);
+    }
+    let root = config.as_object_mut().ok_or("Config must be a JSON object")?;
+    let views = root.entry("serverViews").or_insert_with(|| {
+        json!({
+            "scripts": "resources/js/saola",
+            "templates": "resources/views",
+            "csrOnly": "resources/saola/csr-only.txt",
+            "contexts": {}
+        })
+    });
+    let listed = views.get_mut("contexts").and_then(Value::as_object_mut).ok_or("serverViews.contexts must be an object")?;
+    let before = listed.len();
+    for (name, layers) in contexts {
+        listed.entry(name).or_insert(layers);
+    }
+    Ok(listed.len() > before)
+}
+
 /// Resolve `<app>:<target>` or a bare `<target>` shorthand (`ios`, `android`, `desktop`, `web`, ...).
 pub fn resolve_target_shorthand(config: &Value, spec: &str) -> Result<ResolvedTarget, String> {
     if !spec.contains(':') && KNOWN_TARGETS.contains(&spec) {
@@ -767,8 +799,9 @@ pub fn init_config(
         _ => unreachable!(),
     }
 
-    let out = Value::Object(root);
+    let mut out = Value::Object(root);
     validate_unique_app_ids(&out)?;
+    ensure_server_views(&mut out)?;
     Ok(out)
 }
 
@@ -889,8 +922,12 @@ pub fn add_app_config(
     app_obj.insert("targets".into(), Value::Object(targets));
     apps_map.insert(name.to_owned(), Value::Object(app_obj));
 
-    let out = Value::Object(root);
+    let mut out = Value::Object(root);
     validate_unique_app_ids(&out)?;
+    // a project that does not use `serverViews` keeps what `saola compile` does for it
+    if out.get("serverViews").is_some() {
+        ensure_server_views(&mut out)?;
+    }
     Ok(out)
 }
 
@@ -969,8 +1006,8 @@ fn format_table(entries: &[ResolvedTarget]) -> String {
     if entries.is_empty() {
         return "No enabled targets configured.".into();
     }
-    let headers = ["TARGET", "CONTEXT", "ENGINE", "ID", "PLATFORM_DIR", "OUT_DIR", "AUTH"];
-    let rows: Vec<[String; 7]> = entries
+    let headers = ["TARGET", "CONTEXT", "ENGINE", "ID", "PLATFORM_DIR", "OUT_DIR", "AUTH", "SERVER"];
+    let rows: Vec<[String; 8]> = entries
         .iter()
         .map(|e| {
             let auth = match &e.auth.guard {
@@ -985,10 +1022,12 @@ fn format_table(entries: &[ResolvedTarget]) -> String {
                 e.platform_dir.clone(),
                 e.out_dir.clone(),
                 auth,
+                // a page rendered by the server is on the server
+                if e.engine == "ssr" || e.api_url.is_empty() { "-".to_owned() } else { e.api_url.clone() },
             ]
         })
         .collect();
-    let mut widths = [0usize; 7];
+    let mut widths = [0usize; 8];
     for (i, h) in headers.iter().enumerate() {
         widths[i] = h.len().max(rows.iter().map(|r| r[i].len()).max().unwrap_or(0));
     }
@@ -1046,9 +1085,11 @@ async fn config_init(
     let updated = init_config(existing, &preset, name.as_deref(), id.as_deref(), api_url.as_deref(), force)
         .map_err(laravel::Error::msg)?;
     write_json_file(&config, &updated)?;
+    crate::dist_env::scaffold(Path::new("."))?;
     let resolved = resolve_all_apps(&updated).map_err(laravel::Error::msg)?;
-    console.success(format!("Updated `{config}` (preset: {preset}). Edit `name`, `id`, and `apiUrl` as needed:"));
+    console.success(format!("Updated `{config}` (preset: {preset}). Edit `name` and `id` as needed:"));
     console.line(format_table(&resolved));
+    console.line("Before a release, put the address of your server in `.env.production`: SAOLA_DIST_API_URL=https://api.example.com");
     Ok(())
 }
 
@@ -1255,12 +1296,17 @@ async fn config_show(
     /// Print JSON instead of a table.
     #[arg(long)]
     json: bool,
+    /// Show the addresses a `saola:build --release` uses (`.env.production`).
+    #[arg(long)]
+    release: bool,
     /// Path to sao.config.json.
     #[arg(long, default_value = "sao.config.json")]
     config: String,
     console: &mut Console,
 ) -> laravel::Result<()> {
-    let cfg = read_json_file(&config)?;
+    let mut cfg = read_json_file(&config)?;
+    let env = crate::dist_env::load(Path::new("."), if release { "production" } else { "app" }).map_err(laravel::Error::msg)?;
+    crate::dist_env::expand_api_urls(&mut cfg, &env);
     let list = match spec.as_deref() {
         Some(s) => vec![resolve_app_spec(&cfg, s).map_err(laravel::Error::msg)?],
         None => resolve_all_apps(&cfg).map_err(laravel::Error::msg)?,
@@ -1314,6 +1360,35 @@ mod tests {
         assert_eq!(mobile.engine, "tauri");
         assert_eq!(ios.context, "app");
         assert_eq!(ios.engine, "tauri");
+    }
+
+    #[test]
+    fn server_views_follow_the_server_rendered_contexts() {
+        for preset in PRESETS {
+            let cfg = init_config(json!({}), preset, None, None, None, false).unwrap();
+            // apps in a shell and static sites (`admin` of multi-app) are compiled by their own build
+            assert_eq!(
+                cfg["serverViews"],
+                json!({
+                    "scripts": "resources/js/saola",
+                    "templates": "resources/views",
+                    "csrOnly": "resources/saola/csr-only.txt",
+                    "contexts": { "web": ["resources/saola/web/views"] }
+                }),
+                "{preset}"
+            );
+        }
+
+        let mut cfg = json!({ "contexts": {}, "serverViews": { "scripts": "js", "templates": "t", "contexts": { "web": ["mine"] } } });
+        cfg = add_context_config(cfg, "web", None, None, None, None, None, None, None, false).unwrap();
+        cfg = add_context_config(cfg, "shop", None, None, Some("theme"), Some("aurora"), None, None, None, false).unwrap();
+        cfg = init_config(cfg, "default", None, None, None, false).unwrap();
+        let cfg = add_app_config(cfg, "shop", None, None, Some("shop"), None, Some("shop"), Some("false"), Some("false"), None, None, None, None, None, false).unwrap();
+        assert_eq!(
+            cfg["serverViews"],
+            json!({ "scripts": "js", "templates": "t", "contexts": { "web": ["mine"], "shop": ["resources/saola/shop/themes/aurora/views"] } })
+        );
+        assert!(!ensure_server_views(&mut cfg.clone()).unwrap());
     }
 
     #[test]

@@ -40,7 +40,7 @@ Then let `saola:install` do the rest:
 cargo run -- saola:install
 ```
 
-It writes `src/saola.rs` (the `web`, `app`, `mobile` and `api` contexts and the `/` route), one `.sao` screen and an `app.css` per context, the HTML shell `resources/views/_system/app.html`, and removes the skeleton's welcome route on `/`. Existing files are never overwritten. Web root layouts (`layouts/*`) and standalone pages (`modules/*` without `@extends`) are wrapped inside `resources/views/_system/app.html` automatically during SSR compilation.
+It writes `src/saola.rs` (the `web`, `app`, `mobile` and `api` contexts and the `/` route), one `.sao` screen and an `app.css` per context, the HTML shell `resources/views/_system/app.html`, and removes the skeleton's welcome route on `/`. For the pages in the browser it writes the Vite entry `resources/js/web.ts` and `vite.saola.ts` (import names such as `@web/…`), and adds both to the skeleton's `vite.config.ts`; if you changed that file, it prints what to add. Existing files are never overwritten. Web root layouts (`layouts/*`) and standalone pages (`modules/*` without `@extends`) are wrapped inside `resources/views/_system/app.html` automatically during SSR compilation.
 
 The skeleton keeps sessions in the database: start Postgres, set `DATABASE_URL` in `.env` (for example `postgres://postgres:secret@127.0.0.1:5432/laravel?sslmode=disable`), then `cargo run -- migrate`.
 
@@ -163,9 +163,8 @@ cargo run -- saola:platform:init
 ## Step 6: Local Development Workflow
 
 ```sh
-# 1. Build the web target (SSR templates + public/saola/web), then serve
-cargo run -- saola:build web
-cargo run -- serve
+# 1. Web: the server, queue, Vite and the .sao compiler
+npm run dev
 
 # 2. Run Desktop Tauri with hot reload
 cargo run -- saola:build desktop --codegen-only
@@ -177,17 +176,24 @@ cargo run -- saola:build ios --platform macos --no-installer
 cargo run -- saola:build android
 ```
 
+`npm run dev` compiles a `.sao` file when you save it (`npm run build:sao` does it once): templates go to `resources/views/<context>`, client modules to `resources/js/saola/<context>`. Commit both. Vite then reloads the page. For production, `cargo run -- saola:build web` compiles the views and runs `npm run build`, which writes `public/build`.
+
 ---
 
 ## Step 7: Release Packaging & Cross-OS CI
 
 ### Local Release Builds
 
-Set `SAOLA_DIST_API_URL` to your production API origin when packaging standalone desktop/mobile installers:
+Put the address of your server in `.env.production` (created by `saola:config:init` and `saola:platform:init`). `--release` builds read it for every target; a build without `--release` keeps the local address. A value set in the shell or CI wins. The file is public configuration: keep secrets out of it, and commit it if CI builds your releases. A release that would call `localhost` stops.
+
+```dotenv
+# .env.production
+SAOLA_DIST_API_URL=https://api.example.com
+```
 
 ```sh
 # Build every enabled target compatible with the current host OS
-SAOLA_DIST_API_URL=https://api.example.com cargo run -- saola:build all --release
+cargo run -- saola:build all --release
 
 # Or build targets individually:
 cargo run -- saola:build desktop --release                 # -> build/desktop/ (.dmg/.app, .msi/.exe, .deb/.AppImage/.rpm)

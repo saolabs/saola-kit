@@ -1100,14 +1100,23 @@ fn app_output_bucket(config: &Value, target: &ResolvedTarget, leaf: &str) -> Str
 }
 
 fn sao_dist(root: &Path, app_spec: &str, mode: &str, config: &str, console: &mut Console) -> laravel::Result<()> {
-    npx_saola(root, &["sao-dist", "--app", app_spec, "--mode", mode, "--config", config], console)
+    let env = crate::dist_env::load(root, mode).map_err(laravel::Error::msg)?;
+    npx_saola(root, &["sao-dist", "--app", app_spec, "--mode", mode, "--config", config], &env, console)
+}
+
+/// The project's own Vite build bundles this context: it has the entry `saola:install` writes, over the modules `saola compile`
+/// writes for `serverViews`.
+fn bundles_with_vite(root: &Path, cfg: &Value, context: &str) -> bool {
+    cfg.pointer("/serverViews/contexts").is_some_and(|contexts| contexts.get(context).is_some())
+        && root.join(format!("resources/js/{context}.ts")).is_file()
 }
 
 /// Runs an `@saolabs/builder` command with the `rust-saoc` found here, so a Rust app needs neither PHP nor SAOLA_COMPILER.
-fn npx_saola(root: &Path, args: &[&str], console: &mut Console) -> laravel::Result<()> {
+fn npx_saola(root: &Path, args: &[&str], env: &std::collections::BTreeMap<String, String>, console: &mut Console) -> laravel::Result<()> {
     console.step(format!("npx {}", args.join(" ")));
     let mut cmd = Command::new("npx");
-    cmd.current_dir(root).args(args);
+    // `--no-install`: never download; the npm package named `saola` is not ours
+    cmd.current_dir(root).arg("--no-install").args(args).envs(env);
     with_ui_registry(&mut cmd, root);
     if let Some(compiler) = find_compiler(root) {
         console.line(format!("compiler: {}", compiler_label(&compiler)));
@@ -1230,6 +1239,27 @@ fn find_gradle_bin(plat_dir: &Path) -> Option<PathBuf> {
     None
 }
 
+/// Writes a copy of the exported runtime whose server address is the target's `apiUrl`, for `rust-saoc native-build`.
+/// The export only knows `APP_URL`, the address of the machine that builds. Without an `apiUrl` the export is used as is.
+fn target_runtime(root: &Path, target: &ResolvedTarget, runtime_path: &str) -> laravel::Result<String> {
+    if target.api_url.is_empty() {
+        return Ok(runtime_path.to_owned());
+    }
+    let mut runtime: Value = serde_json::from_str(&fs::read_to_string(root.join(runtime_path))?)
+        .map_err(|e| laravel::Error::msg(format!("`{runtime_path}`: {e}")))?;
+    let Some(href) = runtime.get_mut(&target.context).and_then(|c| c.get_mut("href")).and_then(Value::as_object_mut) else {
+        // rust-saoc reports a context the export does not have
+        return Ok(runtime_path.to_owned());
+    };
+    href.insert("primary".into(), Value::String(target.api_url.clone()));
+    let out = Path::new(runtime_path)
+        .with_extension(format!("{}-{}.json", target.app, target.target))
+        .to_string_lossy()
+        .into_owned();
+    fs::write(root.join(&out), runtime.to_string())?;
+    Ok(out)
+}
+
 fn run_rust_saoc_native(
     root: &Path,
     config: &Value,
@@ -1254,6 +1284,10 @@ fn run_rust_saoc_native(
         _ => "swiftui",
     };
 
+    let runtime_path = target_runtime(root, target, runtime_path)?;
+    if !target.api_url.is_empty() {
+        console.line(format!("server: {}", target.api_url));
+    }
     let mut cmd = Command::new(&compiler);
     with_ui_registry(&mut cmd, root);
     cmd.current_dir(root)
@@ -1603,6 +1637,9 @@ async fn platform_init(
     for note in &notes_total {
         console.warn(note);
     }
+    if !dry_run && crate::dist_env::scaffold(root)? {
+        console.line("  + .env.production: put the address of your server there (SAOLA_DIST_API_URL) before a release");
+    }
     console.success(if dry_run {
         format!("Dry run: {} file(s) would be created, {} kept.", created_total.len(), existing_total.len())
     } else {
@@ -1842,12 +1879,18 @@ async fn saola_build(
     console: &mut Console,
 ) -> laravel::Result<()> {
     let root = Path::new(".");
-    let (cfg, created_cfg) = ensure_config_file(root, &config)?;
+    let (mut cfg, created_cfg) = ensure_config_file(root, &config)?;
     if created_cfg {
         console.step(format!("Created `{config}` (default preset)."));
     }
+    let dist_env = crate::dist_env::load(root, if release { "production" } else { "app" }).map_err(laravel::Error::msg)?;
+    crate::dist_env::expand_api_urls(&mut cfg, &dist_env);
 
     let targets = resolve_build_targets(&cfg, spec.as_deref()).map_err(laravel::Error::msg)?;
+    if release && let Some(target) = targets.iter().find(|t| t.engine != "ssr" && crate::dist_env::is_local(&t.api_url)) {
+        crate::dist_env::scaffold(root)?;
+        return Err(laravel::Error::msg(crate::dist_env::missing_server(&format!("{}:{}", target.app, target.target), &target.api_url)));
+    }
     let multi = targets.len() > 1;
     let mut built: Vec<(String, Vec<String>)> = Vec::new();
     let mut skipped: Vec<(String, String)> = Vec::new();
@@ -2023,13 +2066,20 @@ async fn saola_build(
                         artifacts.push(format!("{}/{} (entry: {}/main.mjs)", target.out_dir, target.context, target.platform_dir));
                     }
                 }
-                // Server-rendered by this app: Jinja templates in resources/views, assets in public/saola.
+                // Server-rendered by this app: Jinja templates in resources/views, and what the pages load, in public/build.
+                "ssr" if bundles_with_vite(root, &cfg, &target.context) => {
+                    npx_saola(root, &["saola", "compile"], &Default::default(), console)?;
+                    console.step("npm run build");
+                    run_checked(Command::new("npm").current_dir(root).args(["run", "build"]), "npm run build")?;
+                    artifacts.push("public/build".to_owned());
+                }
+                // The same without a Vite entry of its own: assets in public/saola.
                 "ssr" => {
                     let mut args = vec!["sao-web", target.context.as_str()];
                     if !release {
                         args.push("--dev");
                     }
-                    npx_saola(root, &args, console)?;
+                    npx_saola(root, &args, &Default::default(), console)?;
                     artifacts.push(format!("public/saola/{}", target.context));
                 }
                 "spa" => {
@@ -2141,6 +2191,45 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn web_is_bundled_by_vite_only_with_an_entry_and_server_views() {
+        let root = std::env::temp_dir().join(format!("saola-bundle-{}", std::process::id()));
+        fs::create_dir_all(root.join("resources/js")).unwrap();
+        let cfg = serde_json::json!({"serverViews": {"contexts": {"web": ["resources/saola/web/views"]}}});
+        assert!(!bundles_with_vite(&root, &cfg, "web"));
+        fs::write(root.join("resources/js/web.ts"), "").unwrap();
+        assert!(bundles_with_vite(&root, &cfg, "web"));
+        assert!(!bundles_with_vite(&root, &cfg, "admin") && !bundles_with_vite(&root, &serde_json::json!({}), "web"));
+        fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn native_builds_use_the_api_url_of_the_target() {
+        let root = tmp_root("api-url");
+        let export = r#"{"app":{"routes":[],"href":{"links":{},"primary":"http://localhost:8000"}}}"#;
+        fs::write(root.join("runtime.json"), export).unwrap();
+        let cfg = json!({
+            "defaults": {"apiUrl": "https://api.example.com/"},
+            "contexts": {"app": {}},
+            "apps": {"main": {"id": "com.acme.app", "context": "app", "targets": {
+                "ios": {"engine": "swiftui"},
+                "android": {"engine": "compose", "apiUrl": "https://android.example.com"}
+            }}}
+        });
+        for (spec, url) in [("main:ios", "https://api.example.com"), ("main:android", "https://android.example.com")] {
+            let target = resolve_build_targets(&cfg, Some(spec)).unwrap().remove(0);
+            let path = target_runtime(&root, &target, "runtime.json").unwrap();
+            let got: Value = serde_json::from_str(&fs::read_to_string(root.join(path)).unwrap()).unwrap();
+            assert_eq!(got["app"]["href"]["primary"], url);
+        }
+        // the export itself stays as written, and is used when no `apiUrl` is set
+        assert_eq!(fs::read_to_string(root.join("runtime.json")).unwrap(), export);
+        let mut target = resolve_build_targets(&cfg, Some("main:ios")).unwrap().remove(0);
+        target.api_url.clear();
+        assert_eq!(target_runtime(&root, &target, "runtime.json").unwrap(), "runtime.json");
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

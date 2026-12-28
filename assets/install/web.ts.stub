@@ -1,0 +1,36 @@
+/**
+ * The browser side of the `web` context, bundled by Vite (`npm run dev`, `npm run build`).
+ * Written by `saola:install`; this file is yours.
+ */
+import * as Saola from '@saolabs/client';
+import { App, bootBundles, mergeBundles, type SaolaBundle, type ViewFactory } from '@saolabs/client';
+
+// `saola compile` writes these. The key is the name the server renders with: ./saola/web/views/modules/home/index.ts is
+// `web.modules.home.index`. If another context gets its own entry, leave its folder out of this pattern.
+const compiled = import.meta.glob<ViewFactory>('./saola/*/views/**/*.ts', { eager: true, import: 'default' });
+const views = Object.fromEntries(
+    Object.entries(compiled).map(([file, view]) => [
+        file.slice('./saola/'.length, -'.ts'.length).replace('/views/', '.').replaceAll('/', '.'),
+        view,
+    ]),
+);
+
+// Optional: providers, services, helpers and middleware of the project, those of every context first.
+const bootstrap = import.meta.glob<SaolaBundle>(['../saola/_app/bootstrap.ts', '../saola/web/app/bootstrap.ts'], {
+    eager: true,
+    import: 'default',
+});
+const own = mergeBundles(Object.values(bootstrap));
+
+const page = window as unknown as { Saola: typeof Saola; App?: unknown; APP_CONFIGS?: { container?: string } };
+page.Saola = Saola;
+// The client runs this list after it is set up and before the first page: middleware must be there by then.
+const waiting = Array.isArray(page.App) ? page.App : [];
+page.App = [...waiting, (app: Parameters<typeof bootBundles>[1]) => bootBundles(own, app)];
+
+void App.start({
+    view: { container: page.APP_CONFIGS?.container ?? '#app-root', registry: { ...views, ...own.views } },
+    services: own.services,
+    helpers: own.helpers,
+    providers: own.providers,
+});

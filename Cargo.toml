@@ -1,6 +1,6 @@
 [package]
 name = "saola-kit"
-version = "0.8.3"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -20,7 +20,7 @@ path = "src/lib.rs"
 default = ["context", "envelope", "masks", "i18n", "module", "cli"]
 # saola:* commands (install, add, config, platform:init, build, agents): code generation, swiftc/gradle/npx runs.
 # A server that only serves can leave it out with `default-features = false`.
-cli = []
+cli = ["dep:dotenvy"]
 context = []
 envelope = []
 masks = []
@@ -38,20 +38,21 @@ database-sqlite = ["laravel-rust/database-sqlite"]
 full = ["context", "envelope", "masks", "i18n", "module", "tokens", "repository", "smtp", "view", "page", "permission", "cli"]
 
 [dependencies]
-laravel-rust = { version = "0.4", default-features = false }
+dotenvy = { version = "0.15", optional = true }
+laravel-rust = { version = "0.7", default-features = false }
 lettre = { version = "0.11.25", optional = true, default-features = false, features = ["smtp-transport", "tokio1-rustls-tls", "builder"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 tracing = "0.1"
-saola-permission = { version = "0.4.0", path = "../saola-permission", optional = true }
+saola-permission = { version = "0.5.0", path = "../saola-permission", optional = true }
 sha2 = { version = "0.11", optional = true }
 hex = { version = "0.4", optional = true }
 subtle = { version = "2", optional = true }
 getrandom = { version = "0.4", optional = true }
 
 [dev-dependencies]
-laravel-rust = { version = "0.4", default-features = false, features = ["database-sqlite", "minijinja"] }
+laravel-rust = { version = "0.7", default-features = false, features = ["database-sqlite", "minijinja"] }
 tokio = { version = "1", features = ["macros"] }
 
 [lints.clippy]

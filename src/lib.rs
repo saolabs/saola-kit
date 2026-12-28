@@ -5,6 +5,8 @@ mod agents;
 #[cfg(feature = "cli")]
 mod config_cmd;
 #[cfg(feature = "cli")]
+mod dist_env;
+#[cfg(feature = "cli")]
 mod install;
 #[cfg(feature = "cli")]
 pub mod platform;

@@ -121,6 +121,8 @@ Application::configure()
 
 ## Sanctum-Compatible Bearer Auth (`tokens` feature)
 
+Its `personal_access_tokens` table has other columns than the one of the framework's own `auth.tokens()`: use one of the two in an application.
+
 ```rust
 use laravel::auth::Authenticate;
 use saola_kit::tokens::{SanctumGuard, require_ability};
@@ -192,6 +194,8 @@ context and `ssrData` for every view of the `@extends` chain. An SPA request (`w
 Translations belong to the project: `lang/<locale>/<context>.json` is the `<context>.*` branch, and each context's client
 gets only its own branch. `SaolaServiceProvider` reads `<project>/lang` by default; `with_language_store` replaces it
 only for another source (database, memory).
+`lang/<locale>.json` is the framework's file (English text to its translation, read by `lang::get!` and its mail views):
+never put a catalog there. In a template, `__` looks in the catalog first, then in that file.
 
 `ContextSpec::json_only()` makes every route of a context answer JSON, errors included (a guest gets `401`, not a redirect),
 for an API context mounted in the web group to keep the session. `AuthClientConfig` / `AuthState` describe the client's

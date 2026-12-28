@@ -85,6 +85,7 @@ cargo run -- saola:ci:init                    # Generate .github/workflows/saola
 2. **Always run `saola:config:show`** after editing `sao.config.json`.
 3. **Unique permanent `id` per app** (`user` vs `admin` must never share a bundle ID). Never rename a released `id`.
 4. **No hardcoded URLs/paths in `.sao`** (always `href('route.name')`); **no loose CSS outside `assets/`**.
-5. **Keep server exports aligned**: register every client context in `src/app.rs` so `cargo run -- saola:export-dist` exports them.
+5. **Server address of a release**: `SAOLA_DIST_API_URL=https://…` in `.env.production` (created by `saola:config:init`), read by `saola:build --release` for every target. Ask the user for the address; never put a secret in that file.
+6. **Keep server exports aligned**: register every client context in `src/app.rs` so `cargo run -- saola:export-dist` exports them.
 
 Signing keys, release builds and what the static desktop builds need from the server: [native.md](native.md).

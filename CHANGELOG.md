@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0 - 2026-12-28
+- **Breaking**: requires `laravel-rust` 0.7 and `saola-permission` 0.5. An application coming from 0.4 follows the framework's upgrade guide for 0.5, 0.6 and 0.7.
+- **Breaking** (i18n) `FileLanguageStore` reads only `lang/<locale>/<group>.json`. `lang/<locale>.json` now belongs to the framework (English text to its translation), and a nested catalog there stops the application at startup: move each top-level key to `lang/<locale>/<key>.json`.
+- (view) `__` in a template looks in `lang/<locale>.json` when the catalog has no such key, so the framework's mail views are translated.
+- (platform) SwiftUI and Compose builds take the server address from `apiUrl` in `sao.config.json`, like every other target. They used `APP_URL` before: a build that set only `APP_URL` now sets `SAOLA_DIST_API_URL`, or the address in `apiUrl`.
+- (config) `saola:config:init` and `saola:platform:init` create `.env.production` with the `SAOLA_DIST_API_URL` line to fill in. `saola:build --release` reads it for every target; it wins over the local address in `.env`, and the shell wins over both.
+- (config) `saola:config:show` has a SERVER column; `--release` shows the addresses a release uses.
+- (build) `saola:build --release` stops, and says what to fill in, when an app would call `localhost`.
+- (config) `saola:config:init` writes `serverViews` for the server-rendered contexts, and `saola:app:add` keeps it up to date, so `saola compile` writes the templates in `resources/views`. In an existing project, running `saola:config:init` or `saola:add web` adds it: `saola compile` (`sao-compile`) then writes there instead of `platforms/web/generated`.
+- (install) New projects bundle the pages of the `web` context with Vite: `saola:install` writes `resources/js/web.ts` and `vite.saola.ts`, adds them to the skeleton's `vite.config.ts` (a config of your own is left alone, with a note), and the shell loads them with `vite()`. Saving a `.sao` file under `npm run dev` now reloads the page. Existing projects keep `public/saola/web`; `.agents/saola/project-layout.md` says how to move.
+- (build) `saola:build web` runs `saola compile` and `npm run build` when the context has a `resources/js/<context>.ts` entry and is in `serverViews`; otherwise it still writes `public/saola/<context>`.
+- (build) The builder commands `saola:build` runs are never downloaded by `npx`: a project without `@saolabs/builder` gets an error.
+- (add) `saola:add web` adds the npm scripts `build:sao` and `dev:sao`, runs `dev:sao` in the skeleton's `npm run dev`, and puts `/storage/saola` in `.gitignore`. Scripts of your own are kept.
+- (add) Installs `@saolabs/builder` 1.18.1. A project with an older one first runs `npm install -D @saolabs/builder@^1.18.1`.
+- (agents) The guides use `saola check` instead of `rust-saoc lint` and `sao-check`.
+
 ## 0.8.3 - 2026-12-26
 - (origin) New `saola_kit::origin::SameOrigin`: refuses a state-changing request made by a page of another website, from `Sec-Fetch-Site` and `Origin`, in place of the framework's CSRF token check. Native apps, which send neither header, no longer get `403 CSRF token mismatch`. Existing apps add `.with_middleware(|middleware, _| SameOrigin::new().install(middleware))`.
 - (install) `saola:install` wires it into a new app.

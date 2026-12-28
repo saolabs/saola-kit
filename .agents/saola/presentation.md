@@ -18,6 +18,7 @@ UI translations belong to the project, in the root `lang/` directory: `lang/{loc
 
 - `SaolaServiceProvider` reads `<project>/lang` by default; do not write an app-side store for it. `with_language_store` is only for another source (database, memory).
 - Never put shared keys such as `site.*` at the top level: every key sits under a context.
+- `lang/{locale}.json` belongs to the framework (English text to its translation, for `lang::get!` and its mail views). A nested catalog there stops the application at startup.
 - Theme translations installed from the admin (`lang/themes/{context}/{slug}/`) are not supported in the Rust kit yet.
 
 ## Three presentation modes & how to choose

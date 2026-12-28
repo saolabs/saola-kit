@@ -266,7 +266,8 @@ fn file_store_merges_group_files_and_context_scopes_see_only_their_group() {
     std::fs::write(dir.join("vi/admin.json"), r#"{"categories":{"title":"Danh mục"}}"#).unwrap();
     std::fs::write(dir.join("vi/web.json"), r#"{"nav":{"home":"Trang chủ"}}"#).unwrap();
     std::fs::write(dir.join("vi/auth.json"), r#"{"failed":"Sai tài khoản"}"#).unwrap();
-    std::fs::write(dir.join("vi.json"), r#"{"legacy":{"k":"v"}}"#).unwrap();
+    // `lang/<locale>.json` is the framework's: English text to its translation, not a catalog of keys
+    std::fs::write(dir.join("vi.json"), r#"{"All rights reserved.":"Giữ mọi quyền."}"#).unwrap();
 
     let resolver = TextResolver::new(Arc::new(FileLanguageStore::new(&dir)), "vi", "en");
     let catalogs = ClientCatalogs::new(resolver, BTreeMap::new()).with_contexts(["admin", "web", "api"]);

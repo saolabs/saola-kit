@@ -81,6 +81,8 @@ cargo run -- saola:config:show [app|app:target] [--json] [--config sao.config.js
 
 With the `native` preset, `saola:add native` scaffolds the configured native platforms. The default preset still uses Tauri.
 
+`web` (included by every other target) also adds `serverViews` to `sao.config.json`, the npm scripts `build:sao` and `dev:sao`, a `sao` process in the skeleton's `dev` script, and `/storage/saola` to `.gitignore`. Scripts and `serverViews` entries of your own are kept.
+
 Install libraries, npm dependencies, and platform shells needed by delivery targets (`web`, `electron`, `native`, `ios`, `android`).
 
 ```sh
@@ -158,7 +160,7 @@ cargo run -- saola:agents [--dir .agents/saola] [--force] [--dry-run]
 
 | Target / Engine | Output paths |
 | --- | --- |
-| `web` (`ssr`) | `public/saola/<context>/` (bundles) + `resources/views/<context>/` (Jinja templates) |
+| `web` (`ssr`) | `public/build/` (Vite) + `resources/views/<context>/` (Jinja templates); without a `resources/js/<context>.ts` entry the bundle is `public/saola/<context>/` |
 | `web` (`spa`) | `build/web/` (SPA bundle) + `platforms/web/generated/` (JS) |
 | `desktop` (`tauri`) | `build/desktop/*.app`, `*.dmg`, `*.msi`, `*-setup.exe`, `*.deb`, `*.AppImage`, `*.rpm` (frontend dist in `build/tauri/<context>/`) |
 | `desktop` (`electron`) | `build/electron/<context>/` (entrypoint `platforms/electron/main.mjs`) |

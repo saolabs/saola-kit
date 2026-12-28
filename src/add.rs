@@ -8,7 +8,7 @@ use laravel::console::{Console, command};
 use std::path::Path;
 use std::process::Command;
 
-use crate::config_cmd::{ensure_config_file, resolve_target_shorthand};
+use crate::config_cmd::{ensure_config_file, ensure_server_views, resolve_target_shorthand, write_json_file};
 use crate::platform::{electron_main_source, electron_package_json, relative_path, scaffold_target, sync_tauri_config};
 
 
@@ -35,6 +35,10 @@ const TAURI_CRATE: &str = "platforms/tauri/src-tauri";
 /// The built site each shell loads. A shell talks to the API across origins (absolute `apiUrl`, Bearer), so it has its own dist,
 /// built from `sao.dist.<shell>.json` with `outDir` `build/<shell>`; `sao-dist` writes it to `<outDir>/<context>`.
 const TAURI_DIST: &str = "build/tauri/web";
+
+/// The `dev` script of the Laravel for Rust skeleton, and the same with the process that compiles `.sao` views on save.
+const SKELETON_DEV: &str = r#"concurrently --kill-others --names server,queue,vite --prefix-colors blue,green,magenta "npm run dev:server" "npm run dev:queue" "npm run dev:vite""#;
+const SAO_DEV: &str = r#"concurrently --kill-others --names server,queue,sao,vite --prefix-colors blue,green,yellow,magenta "npm run dev:server" "npm run dev:queue" "npm run dev:sao" "npm run dev:vite""#;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
@@ -111,9 +115,18 @@ pub fn plan(targets: &[&str], app: &str) -> Vec<Step> {
                         .skip_if_in("package.json", "\"@saolabs/client\""),
                 );
                 steps.push(
-                    Step::new(".", "npm", &["install", "-D", "@saolabs/builder@^1.14"], "sao-web and sao-dist builds")
+                    Step::new(".", "npm", &["install", "-D", "@saolabs/builder@^1.18.1"], "the `saola` command: compile, check, web and dist builds")
                         .skip_if_in("package.json", "\"@saolabs/builder\""),
                 );
+                for (script, command, why) in [
+                    ("build:sao", "saola compile", "compiles the views in `serverViews`"),
+                    ("dev:sao", "saola compile --watch", "compiles them again on every save"),
+                ] {
+                    steps.push(
+                        Step::new(".", "npm", &["pkg", "set", &format!("scripts.{script}={command}")], why)
+                            .skip_if_in("package.json", &format!("\"{script}\":")),
+                    );
+                }
                 // A project that already pins Vite (the Laravel for Rust skeleton overrides it) keeps its own.
                 steps.push(
                     Step::new(".", "npm", &["install", "-D", "vite@^7"], "Vite, for the dist build")
@@ -159,6 +172,37 @@ pub fn plan(targets: &[&str], app: &str) -> Vec<Step> {
         }
     }
     steps
+}
+
+/// Adds the `sao` process to `npm run dev`. Only the skeleton's own script is changed; for one the project wrote, the error says
+/// what to add to it.
+fn dev_step(package_json: &str) -> Result<Option<Step>, &'static str> {
+    let package: serde_json::Value = serde_json::from_str(package_json).unwrap_or_default();
+    match package["scripts"]["dev"].as_str() {
+        Some(SKELETON_DEV) => {
+            Ok(Some(Step::new(".", "npm", &["pkg", "set", &format!("scripts.dev={SAO_DEV}")], "`npm run dev` compiles .sao views on save")))
+        }
+        Some(own) if own.contains("dev:sao") || own.contains("saola compile") => Ok(None),
+        _ => Err("web: `npm run dev:sao` compiles .sao views on save; run it next to the server, or add it to your own `dev` script"),
+    }
+}
+
+/// Adds `/storage/saola` (exports and registries every compile and build writes) to `.gitignore`. False when it is there already.
+fn ignore_storage(root: &Path, dry_run: bool) -> std::io::Result<bool> {
+    let path = root.join(".gitignore");
+    let current = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    if current.lines().any(|line| line.trim().trim_matches('/') == "storage/saola") {
+        return Ok(false);
+    }
+    if !dry_run {
+        let gap = if current.is_empty() || current.ends_with('\n') { "" } else { "\n" };
+        std::fs::write(path, format!("{current}{gap}/storage/saola\n"))?;
+    }
+    Ok(true)
 }
 
 /// Things to check by hand that no command here can install.
@@ -251,7 +295,7 @@ async fn add(
         return Err(laravel::Error::msg("Run saola:add in the application directory containing Cargo.toml"));
     }
 
-    let (cfg, created_cfg) = if dry_run && !root.join(&config).exists() {
+    let (mut cfg, created_cfg) = if dry_run && !root.join(&config).exists() {
         (serde_json::json!({}), false)
     } else {
         ensure_config_file(root, &config)?
@@ -318,7 +362,25 @@ async fn add(
             }
         }
     }
-    for step in plan(&wanted, &app_name(root)) {
+    let mut steps = plan(&wanted, &app_name(root));
+    let mut notes = prerequisites(&wanted);
+    if wanted.contains(&"web") {
+        // without `contexts` the project wrote `serverViews` by hand, or this is a dry run that has no config yet
+        if cfg.get("contexts").is_some() && ensure_server_views(&mut cfg).map_err(laravel::Error::msg)? {
+            console.step(format!("add serverViews to {config}  — what `saola compile` reads and writes"));
+            if !dry_run {
+                write_json_file(&config, &cfg)?;
+            }
+        }
+        if ignore_storage(root, dry_run)? {
+            console.step("add /storage/saola to .gitignore  — written by every compile and build");
+        }
+        match dev_step(&std::fs::read_to_string(root.join("package.json")).unwrap_or_default()) {
+            Ok(step) => steps.extend(step),
+            Err(note) => notes.push(note),
+        }
+    }
+    for step in steps {
         if already_done(root, &step) {
             console.line(format!("  ✓ already there: {}", step.command_line()));
             continue;
@@ -423,7 +485,7 @@ async fn add(
         }
     }
 
-    for note in prerequisites(&wanted) {
+    for note in notes {
         console.note("Before you build", note);
     }
     if failed.is_empty() {
@@ -464,8 +526,46 @@ mod tests {
         assert!(lines.iter().any(|l| l == "cargo add saola-kit --features page"));
         assert!(lines.iter().any(|l| l == "cargo install saola-compiler"));
         assert!(lines.iter().any(|l| l == "npm install @saolabs/client"));
-        assert!(lines.iter().any(|l| l == "npm install -D @saolabs/builder@^1.14"));
+        assert!(lines.iter().any(|l| l == "npm install -D @saolabs/builder@^1.18.1"));
         assert!(lines.iter().any(|l| l == "npm install -D vite@^7"));
+    }
+
+    #[test]
+    fn dev_compiles_views_only_in_the_script_of_the_skeleton() {
+        let package = |dev: &str| serde_json::json!({ "scripts": { "dev": dev } }).to_string();
+        let step = dev_step(&package(SKELETON_DEV)).unwrap().unwrap();
+        assert_eq!(step.args, ["pkg".to_owned(), "set".to_owned(), format!("scripts.dev={SAO_DEV}")]);
+        assert!(dev_step(&package(SAO_DEV)).unwrap().is_none());
+        assert!(dev_step(&package(&format!("{SKELETON_DEV} \"npm run mail\""))).is_err());
+        assert!(dev_step("{}").is_err() && dev_step("").is_err());
+    }
+
+    #[test]
+    fn scripts_of_the_project_are_kept() {
+        let dir = std::env::temp_dir().join(format!("saola-add-scripts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("package.json"), r#"{"scripts":{"build:sao":"mine"}}"#).unwrap();
+        let steps = plan(&["web"], "demo");
+        let set = |value: &str| steps.iter().find(|s| s.args.last().is_some_and(|a| a == value)).unwrap();
+        assert!(already_done(&dir, set("scripts.build:sao=saola compile")));
+        assert!(!already_done(&dir, set("scripts.dev:sao=saola compile --watch")));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn storage_is_ignored_once() {
+        let dir = std::env::temp_dir().join(format!("saola-add-ignore-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(".gitignore");
+        std::fs::write(&file, "/target").unwrap();
+        assert!(ignore_storage(&dir, true).unwrap());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "/target");
+        assert!(ignore_storage(&dir, false).unwrap());
+        assert!(!ignore_storage(&dir, false).unwrap());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "/target\n/storage/saola\n");
+        std::fs::write(&file, "storage/saola/\n").unwrap();
+        assert!(!ignore_storage(&dir, false).unwrap());
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]
@@ -517,7 +617,7 @@ mod tests {
         std::fs::write(dir.join("package.json"), r#"{"name":"x","dependencies":{"@saolabs/client":"1"}}"#).unwrap();
         let steps = plan(&["web"], "demo");
         let client = steps.iter().find(|s| s.args.contains(&"@saolabs/client".to_string())).unwrap();
-        let builder = steps.iter().find(|s| s.args.contains(&"@saolabs/builder@^1.14".to_string())).unwrap();
+        let builder = steps.iter().find(|s| s.args.contains(&"@saolabs/builder@^1.18.1".to_string())).unwrap();
         assert!(already_done(&dir, client));
         assert!(!already_done(&dir, builder));
         std::fs::remove_dir_all(dir).ok();

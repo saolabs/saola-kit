@@ -56,3 +56,38 @@ async fn minijinja_helpers_render_text_trans_and_href() -> laravel::Result<()> {
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
+
+/// The framework's mail views call `__("English text", name=…)`, translated in `lang/<locale>.json`.
+#[tokio::test]
+async fn the_translation_helper_of_the_framework_still_answers() -> laravel::Result<()> {
+    let dir = std::env::temp_dir().join(format!("saola_kit_lang_{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("lang/vi"))?;
+    std::fs::write(dir.join("lang/vi.json"), r#"{"Hello, :name!":"Chào :name!"}"#)?;
+    std::fs::write(dir.join("lang/vi/web.json"), r#"{"home":"Trang chủ"}"#)?;
+    std::fs::write(
+        dir.join("page.html"),
+        "{{ __('Hello, :name!', name='An') }}|{{ __('Hello, :name!', {'name': 'An'}) }}|{{ __('web.home') }}|{{ __('No :what', what='text') }}|{{ __('web.none', {}, 'Default') }}",
+    )?;
+
+    let view_dir = dir.clone();
+    let app = laravel::Application::configure()
+        .for_testing(&dir)
+        .with_env("APP_LOCALE", "vi")
+        .with_providers(|providers| {
+            providers.add(SaolaServiceProvider::new().with_minijinja_helpers());
+        })
+        .with_views(move |views, _| {
+            views.namespace("test", &view_dir);
+        })
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route.get("/hello", async || view("test::page", ()));
+            });
+        })
+        .create();
+
+    app.get("/hello").await.assert_ok().assert_see("Chào An!|Chào An!|Trang chủ|No text|Default");
+
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}

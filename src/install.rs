@@ -8,6 +8,18 @@ const CONFIGURE: &str = "Application::configure()";
 /// Browser pages and native apps write without a CSRF token.
 const SAME_ORIGIN: &str = "\n        .with_middleware(|middleware, _| saola_kit::origin::SameOrigin::new().install(middleware))";
 const CONTEXTS: [&str; 3] = ["web", "app", "mobile"];
+const SHELL: &str = "resources/views/_system/app.html";
+/// The skeleton's `vite.config.ts` and `tsconfig.json`, and what bundling the `web` context changes in them.
+const VITE_CONFIG: [(&str, &str); 5] = [
+    ("import { defineConfig, lazyPlugins } from 'vite-plus';\n", "import { defineConfig, lazyPlugins } from 'vite-plus';\nimport { saola } from './vite.saola';\n"),
+    ("input: 'resources/js/app.tsx',", "input: ['resources/js/app.tsx', 'resources/saola/web/assets/css/app.css', 'resources/js/web.ts'],"),
+    ("        inertia(),\n", "        saola(),\n        inertia(),\n"),
+    ("'storage/**', 'target/**'],\n        options", "'storage/**', 'target/**', 'resources/js/saola/**'],\n        options"),
+    ("ignorePatterns: ['**/*.md', 'resources/views/**'],", "ignorePatterns: ['**/*.md', 'resources/views/**', 'resources/js/saola/**'],"),
+];
+const TSCONFIG: [(&str, &str); 1] =
+    [("\"vite.config.ts\"]\n}", "\"vite.config.ts\", \"vite.saola.ts\"],\n    \"exclude\": [\"resources/js/saola\"]\n}")];
+const VITE_NOTE: &str = "vite.config.ts is yours, so it was not changed. Add `import { saola } from './vite.saola'`, `saola()` to `plugins`, and 'resources/saola/web/assets/css/app.css' and 'resources/js/web.ts' to the `input` of laravel(); without them the pages have no script.";
 
 /// Scaffold the contexts, a first page and the HTML shell of a new Saola app.
 #[command("saola:install")]
@@ -21,7 +33,7 @@ async fn install_app(console: &mut Console) -> laravel::Result<()> {
     console.line("Next:");
     console.line("  cargo run -- saola:config:init --preset split-mobile --name \"My App\" --id com.example.app");
     console.line("  cargo run -- saola:add web native && cargo run -- saola:platform:init");
-    console.line("  cargo run -- saola:build web && cargo run -- serve");
+    console.line("  npm run dev");
     console.line("Sessions live in the database (the skeleton uses Postgres): start it, set DB_* in .env if needed, then `cargo run -- migrate`.");
     Ok(())
 }
@@ -69,6 +81,11 @@ fn without_welcome_route(web_rs: &str) -> Option<String> {
     })
 }
 
+/// `text` with every edit applied; `None` when one does not fit, because the project changed the file.
+fn edited(text: &str, edits: &[(&str, &str)]) -> Option<String> {
+    edits.iter().try_fold(text.to_owned(), |text, (from, to)| (text.matches(from).count() == 1).then(|| text.replacen(from, to, 1)))
+}
+
 fn install(root: &Path) -> Result<Vec<String>, String> {
     let read = |rel: &str| fs::read_to_string(root.join(rel)).map_err(|e| format!("{rel}: {e}"));
     let write = |rel: &str, body: String| fs::write(root.join(rel), body).map_err(|e| format!("{rel}: {e}"));
@@ -90,7 +107,26 @@ fn install(root: &Path) -> Result<Vec<String>, String> {
         write_new(root, &format!("resources/saola/{context}/views/modules/home/index.sao"), view, &mut log)?;
         write_new(root, &format!("resources/saola/{context}/assets/css/app.css"), include_str!("../assets/install/app.css.stub"), &mut log)?;
     }
-    write_new(root, "resources/views/_system/app.html", include_str!("../assets/install/shell.html.stub"), &mut log)?;
+    write_new(root, SHELL, include_str!("../assets/install/shell.html.stub"), &mut log)?;
+    // A shell from an older version loads the bundle of `sao-web`: that project keeps it.
+    if read(SHELL)?.contains("resources/js/web.ts") {
+        write_new(root, "resources/js/web.ts", include_str!("../assets/install/web.ts.stub"), &mut log)?;
+        write_new(root, "vite.saola.ts", include_str!("../assets/install/vite.saola.ts.stub"), &mut log)?;
+        let config = read("vite.config.ts").unwrap_or_default();
+        if !config.contains("vite.saola") {
+            match edited(&config, &VITE_CONFIG) {
+                Some(body) => {
+                    write("vite.config.ts", body)?;
+                    log.push("  ~ vite.config.ts bundles resources/js/web.ts".to_owned());
+                }
+                None => log.push(format!("  ! {VITE_NOTE}")),
+            }
+        }
+        if let Some(body) = read("tsconfig.json").ok().and_then(|text| edited(text.trim_end(), &TSCONFIG)) {
+            write("tsconfig.json", body + "\n")?;
+            log.push("  ~ tsconfig.json checks vite.saola.ts, not the compiled views".to_owned());
+        }
+    }
 
     if let Some(body) = new_app {
         write("src/app.rs", body)?;
@@ -133,6 +169,46 @@ mod tests {
         install(&root).unwrap();
         assert_eq!(fs::read_to_string(root.join("src/saola.rs")).unwrap(), "// mine\n");
         assert_eq!(fs::read_to_string(root.join("src/lib.rs")).unwrap().matches("mod saola;").count(), 1);
+        fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn the_web_context_is_bundled_by_the_vite_config_of_the_skeleton() {
+        // laravel/rust 0.4 and 0.7 ship these two files unchanged
+        let config = "import laravel from 'laravel-vite-plugin';\nimport { defineConfig, lazyPlugins } from 'vite-plus';\n\nexport default defineConfig(({ isSsrBuild }) => ({\n    lint: {\n        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**'],\n        options: { typeCheck: true },\n    },\n    fmt: {\n        ignorePatterns: ['**/*.md', 'resources/views/**'],\n    },\n    plugins: lazyPlugins(() => [\n        laravel({\n            input: 'resources/js/app.tsx',\n        }),\n        inertia(),\n    ]),\n    server: { watch: { ignored: ['**/storage/**', '**/target/**'] } },\n}));\n";
+        let tsconfig = "{\n    \"include\": [\"resources/js/**/*.ts\", \"vite.config.ts\"]\n}\n";
+        let root = std::env::temp_dir().join(format!("saola-vite-{}", std::process::id()));
+        let file = |rel: &str| fs::read_to_string(root.join(rel)).unwrap_or_default();
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(root.join("src/app.rs"), "fn f() { p.add(SaolaServiceProvider::new()); }\n").unwrap();
+        fs::write(root.join("src/lib.rs"), "mod app;\n").unwrap();
+        fs::write(root.join("vite.config.ts"), config).unwrap();
+        fs::write(root.join("tsconfig.json"), tsconfig).unwrap();
+
+        install(&root).unwrap();
+        let wired = file("vite.config.ts");
+        assert!(wired.contains("import { saola } from './vite.saola';"), "{wired}");
+        assert!(wired.contains("input: ['resources/js/app.tsx', 'resources/saola/web/assets/css/app.css', 'resources/js/web.ts'],"), "{wired}");
+        assert!(wired.contains("        saola(),\n        inertia(),"), "{wired}");
+        assert_eq!(wired.matches("'resources/js/saola/**'").count(), 2, "{wired}");
+        let json: serde_json::Value = serde_json::from_str(&file("tsconfig.json")).unwrap();
+        assert_eq!(json["exclude"], serde_json::json!(["resources/js/saola"]));
+
+        // again: nothing changes
+        let tsconfig = file("tsconfig.json");
+        install(&root).unwrap();
+        assert_eq!((file("vite.config.ts"), file("tsconfig.json")), (wired, tsconfig));
+
+        // a config the project wrote is kept, with a note
+        fs::write(root.join("vite.config.ts"), "export default {};\n").unwrap();
+        assert!(install(&root).unwrap().iter().any(|line| line.contains(VITE_NOTE)));
+        assert_eq!(file("vite.config.ts"), "export default {};\n");
+
+        // a shell that loads the bundle of `sao-web` is kept, and gets no entry that nothing loads
+        fs::write(root.join(SHELL), "<script src=\"/saola/web/web.js\"></script>").unwrap();
+        fs::remove_file(root.join("resources/js/web.ts")).unwrap();
+        install(&root).unwrap();
+        assert!(!root.join("resources/js/web.ts").exists());
         fs::remove_dir_all(root).ok();
     }
 
