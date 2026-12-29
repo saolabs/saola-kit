@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- (agents) `delivery.md` has a new section, "Work in batches": write a whole feature or all the fixes first, then build and test once, and name the test file (`cargo test --test <file>`) instead of filtering with `cargo test <name>`.
+
 ## 0.9.1 - 2026-12-29
 - (add) New Tauri apps open links to other sites, and sign-in with Google, in the person's browser: `saola:add native` installs `saola-tauri` 0.2, starts `lib.rs` from `saola_tauri::browser(...)`, and registers the app's URL scheme (`plugins.deep-link` in `tauri.conf.json`). Existing apps: see the `saola-tauri` README.
 - (add) Installs `@saolabs/builder` 1.18.2, which gives such an app the address of the website's pages.

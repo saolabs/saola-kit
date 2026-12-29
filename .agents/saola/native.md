@@ -94,9 +94,9 @@ The desktop engine accepts only this subset. Android (Compose) now translates im
 
 - Run the check below for **every** target the project ships, not only iOS: `--emit=swiftui`, `compose`, `rust`.
 
-- Get warnings without building the app: `rust-saoc native-build <views> --out=/tmp/gen --runtime=storage/saola/dist-runtime.json --context=<ctx> --emit=swiftui --css-dir=<css dir> 2> native.log`, then group them and fix the largest group first.
-- A compiler change ships with a unit test next to similar ones and `cargo test --lib` green.
-- Verify on a simulator or emulator against the web page at the same width before calling it done.
+- Get warnings without building the app: `rust-saoc native-build <views> --out=/tmp/gen --runtime=storage/saola/dist-runtime.json --context=<ctx> --emit=swiftui --css-dir=<css dir> 2> native.log`, then group them, fix the groups together, and rerun once.
+- A compiler change ships with a unit test next to similar ones and `cargo test --lib` green. Collect the compiler fixes a set of screens needs and make them in one batch.
+- Build the app once per batch, after code generation is clean, and compare every changed screen with the web page at the same width on a simulator or emulator before calling it done. See [Work in batches](delivery.md#work-in-batches).
 
 ## Platform projects: edit, sign, release
 

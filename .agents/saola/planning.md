@@ -52,4 +52,4 @@ After choosing contexts and apps, scaffold `sao.config.json` via CLI (`cargo run
 
 ## 5. Hand off and keep it true
 
-After the user approves the document, propose milestones in order, install what milestone one needs, then implement it following [delivery.md](delivery.md). The document stays the source of truth: when the user changes a decision or you discover a constraint, edit the document first, add a line to its Decision log (date, decision, reason), then change the code. Before finishing a milestone, compare the result with the document and update either one so they agree.
+After the user approves the document, propose milestones in order, install what milestone one needs, then implement it following [delivery.md](delivery.md), a milestone or a complete feature as one batch: written whole, then built and tested once. The document stays the source of truth: when the user changes a decision or you discover a constraint, edit the document first, add a line to its Decision log (date, decision, reason), then change the code. Before finishing a milestone, compare the result with the document and update either one so they agree.

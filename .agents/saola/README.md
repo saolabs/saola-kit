@@ -4,7 +4,7 @@ Use these conventions when creating or extending a Laravel for Rust application 
 
 1. Read [Domains and contexts](architecture.md) before adding a feature or deciding which component owns data.
 2. Read [Pages and clients](presentation.md) when adding routes, views, themes, a desktop client or translations.
-3. Read [Delivering a feature](delivery.md) when changing a workflow, permissions, storage or jobs.
+3. Read [Delivering a feature](delivery.md) when changing a workflow, permissions, storage or jobs. Its section [Work in batches](delivery.md#work-in-batches) applies to every task that touches Rust: write a whole feature or all the fixes first, then build and test once.
 4. Read [URLs, route names and authentication](urls-and-auth.md) before writing any link, form, navigation, API call, route or login flow. These rules are mandatory.
 5. Read [Planning an application](planning.md) before building or redesigning one: it interviews the user, records the design in `docs/DESIGN_*.md` from [design-template.md](design-template.md) and decides which libraries to install (`cargo run -- saola:add web|electron|native|ios|android`).
 6. Read [Choosing an application name](naming.md) when the application has no name or the user doubts it: candidates, registry and domain checks, and the app identifier.
