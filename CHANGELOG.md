@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 - 2026-12-29
 - (add) New Tauri apps open links to other sites, and sign-in with Google, in the person's browser: `saola:add native` installs `saola-tauri` 0.2, starts `lib.rs` from `saola_tauri::browser(...)`, and registers the app's URL scheme (`plugins.deep-link` in `tauri.conf.json`). Existing apps: see the `saola-tauri` README.
+- (add) Installs `@saolabs/builder` 1.18.2, which gives such an app the address of the website's pages.
 
 ## 0.9.0 - 2026-12-28
 - **Breaking**: requires `laravel-rust` 0.7 and `saola-permission` 0.5. An application coming from 0.4 follows the framework's upgrade guide for 0.5, 0.6 and 0.7.
