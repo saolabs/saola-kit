@@ -565,10 +565,14 @@ if (rootProject.file("saola-ui-libraries.app.gradle.kts").exists()) apply(from =
     )
 }
 
-fn android_manifest_xml(app_name: &str) -> String {
-    // scheme của app = tên viết thường chỉ giữ chữ và số ("Lamson Rust" → lamsonrust)
+/// Scheme của app = tên viết thường chỉ giữ chữ và số ("Lamson Rust" → lamsonrust).
+fn url_scheme(app_name: &str) -> String {
     let scheme: String = app_name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase();
-    let scheme = if scheme.is_empty() { "saolaapp".to_owned() } else { scheme };
+    if scheme.is_empty() { "saolaapp".to_owned() } else { scheme }
+}
+
+fn android_manifest_xml(app_name: &str) -> String {
+    let scheme = url_scheme(app_name);
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -722,6 +726,12 @@ pub fn sync_tauri_config(root: &Path, target: &ResolvedTarget, force: bool) -> s
             bobj.insert("frontendDist".into(), Value::String(dist_from_src_tauri));
             changed = true;
         }
+    }
+    // the bundler writes the scheme into Info.plist and the installers: a sign-in in the browser comes back through it
+    let plugins = obj.entry("plugins").or_insert_with(|| Value::Object(Map::new()));
+    if let Some(plugins) = plugins.as_object_mut().filter(|plugins| !plugins.contains_key("deep-link")) {
+        plugins.insert("deep-link".into(), serde_json::json!({ "desktop": { "schemes": [url_scheme(&target.name)] } }));
+        changed = true;
     }
     if changed {
         let mut out = serde_json::to_string_pretty(&val)?;
@@ -2413,6 +2423,8 @@ mod tests {
         let synced = fs::read_to_string(&tauri_conf).unwrap();
         assert!(synced.contains("\"identifier\": \"com.acme.admin\""), "{synced}");
         assert!(synced.contains("\"frontendDist\": \"../../../../build/admin/tauri/admin\""), "{synced}");
+        let synced: Value = serde_json::from_str(&synced).unwrap();
+        assert_eq!(synced["plugins"]["deep-link"]["desktop"]["schemes"], json!([url_scheme(&admin_desktop.name)]));
 
         let _ = fs::remove_dir_all(&root);
     }

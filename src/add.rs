@@ -156,7 +156,7 @@ pub fn plan(targets: &[&str], app: &str) -> Vec<Step> {
                     .skip_if_in("src-tauri/tauri.conf.json", ""),
                 );
                 steps.push(
-                    Step::new(TAURI_CRATE, "cargo", &["add", "saola-tauri", "--ignore-rust-version"], "Tauri commands: OS keychain / Android Keystore for tokens (tauri init pins rust-version 1.92, saola-tauri needs 1.99)")
+                    Step::new(TAURI_CRATE, "cargo", &["add", "saola-tauri@0.2", "--ignore-rust-version"], "Tauri side of the client: OS keychain / Android Keystore for tokens, links and sign-in in the browser (tauri init pins rust-version 1.92, saola-tauri needs 1.99)")
                         .skip_if_in("Cargo.toml", "saola-tauri"),
                 );
             }
@@ -210,7 +210,7 @@ pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
     let mut notes = Vec::new();
     if targets.contains(&"native") {
         notes.push("native: set `identifier` in platforms/tauri/src-tauri/tauri.conf.json to the app identifier from the design; it is permanent (changing it after release signs every user out)");
-        notes.push("native: platforms/tauri/src-tauri/src/lib.rs must register saola_tauri::{secure_get, secure_set, secure_delete}; saola:add does it unless the file already has its own invoke_handler");
+        notes.push("native: platforms/tauri/src-tauri/src/lib.rs must start from saola_tauri::browser(tauri::Builder::default()) and register saola_tauri::{secure_get, secure_set, secure_delete, open_url, sign_in}; saola:add does it unless the file already has its own invoke_handler");
         notes.push("native: desktop and mobile default to Tauri; initialize `sao.config.json` with `cargo run -- saola:config:init` (or `saola:app:add`), build the dist with `npx sao-dist --app main:desktop --mode app`, then `tauri build` in platforms/tauri");
     }
     if targets.contains(&"ios") {
@@ -244,16 +244,16 @@ fn already_done(root: &Path, step: &Step) -> bool {
     }
 }
 
-/// `lib.rs` from `tauri init` with the keychain commands registered; `None` if it already has its own
+/// `lib.rs` from `tauri init` with `saola-tauri` registered (keychain, browser); `None` if it already has its own
 /// `invoke_handler` or no builder to attach to (then it is the project's to edit).
-fn register_keychain(lib_rs: &str) -> Option<String> {
+fn register_saola_tauri(lib_rs: &str) -> Option<String> {
     const BUILDER: &str = "tauri::Builder::default()";
     if lib_rs.contains("invoke_handler") || !lib_rs.contains(BUILDER) {
         return None;
     }
     Some(lib_rs.replacen(
         BUILDER,
-        "tauri::Builder::default()\n    .invoke_handler(tauri::generate_handler![saola_tauri::secure_get, saola_tauri::secure_set, saola_tauri::secure_delete])",
+        "saola_tauri::browser(tauri::Builder::default())\n    .invoke_handler(tauri::generate_handler![saola_tauri::secure_get, saola_tauri::secure_set, saola_tauri::secure_delete, saola_tauri::open_url, saola_tauri::sign_in])",
         1,
     ))
 }
@@ -406,9 +406,9 @@ async fn add(
 
     if wanted.contains(&"native") && !dry_run {
         let lib = root.join(TAURI_CRATE).join("src/lib.rs");
-        if let Some(source) = std::fs::read_to_string(&lib).ok().and_then(|s| register_keychain(&s)) {
+        if let Some(source) = std::fs::read_to_string(&lib).ok().and_then(|s| register_saola_tauri(&s)) {
             match std::fs::write(&lib, source) {
-                Ok(()) => console.step(format!("Registered the keychain commands in {TAURI_CRATE}/src/lib.rs")),
+                Ok(()) => console.step(format!("Registered saola-tauri in {TAURI_CRATE}/src/lib.rs")),
                 Err(e) => failed.push(format!("write {TAURI_CRATE}/src/lib.rs ({e})")),
             }
         }
@@ -594,11 +594,11 @@ mod tests {
     }
 
     #[test]
-    fn keychain_commands_are_registered_once() {
+    fn saola_tauri_is_registered_once() {
         let fresh = "pub fn run() {\n  tauri::Builder::default()\n    .setup(|_| Ok(()))\n}\n";
-        let patched = register_keychain(fresh).unwrap();
-        assert!(patched.contains("saola_tauri::secure_get") && patched.contains(".setup("));
-        assert!(register_keychain(&patched).is_none());
+        let patched = register_saola_tauri(fresh).unwrap();
+        assert!(patched.contains("  saola_tauri::browser(tauri::Builder::default())\n") && patched.contains("saola_tauri::sign_in]") && patched.contains(".setup("));
+        assert!(register_saola_tauri(&patched).is_none());
     }
 
     #[test]

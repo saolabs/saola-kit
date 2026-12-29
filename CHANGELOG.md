@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- (add) New Tauri apps open links to other sites, and sign-in with Google, in the person's browser: `saola:add native` installs `saola-tauri` 0.2, starts `lib.rs` from `saola_tauri::browser(...)`, and registers the app's URL scheme (`plugins.deep-link` in `tauri.conf.json`). Existing apps: see the `saola-tauri` README.
+
 ## 0.9.0 - 2026-12-28
 - **Breaking**: requires `laravel-rust` 0.7 and `saola-permission` 0.5. An application coming from 0.4 follows the framework's upgrade guide for 0.5, 0.6 and 0.7.
 - **Breaking** (i18n) `FileLanguageStore` reads only `lang/<locale>/<group>.json`. `lang/<locale>.json` now belongs to the framework (English text to its translation), and a nested catalog there stops the application at startup: move each top-level key to `lang/<locale>/<key>.json`.
