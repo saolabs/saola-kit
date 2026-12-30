@@ -111,7 +111,7 @@ Write a script this way and it needs no JS runtime: it compiles to plain Swift o
 | `platforms/tauri` | any editor, `npx tauri` | Tauri's own signing settings and env variables |
 | `platforms/electron` | its own npm project (`npm install` there) | electron-builder settings and env (`CSC_LINK`, `APPLE_ID`, ...) |
 
-Never commit a key, keystore or password, and never write one into a tracked file.
+The signing variables go in the project's `.env`: `saola add native`, `platform:init` and `build` add the missing `SAOLA_APPLE_TEAM_ID` and `SAOLA_ANDROID_*` lines there and in `.env.example`, with how to get each one. The person fills in the values. Never commit a key, keystore or password, never write one into a tracked file, and never put one in `.env.production` (it is committed).
 
 - `saola build main:ios` builds with `xcodebuild`. `--device --release` archives; a signed `.ipa` needs a team id, otherwise the archive is unsigned and the build warns.
 - `saola build main:android --release` produces APK and AAB; without a keystore both are unsigned and the build warns.

@@ -192,11 +192,11 @@ Lệnh không có tuỳ chọn. Gặp tài liệu hay skill bạn đã sửa th�
 | `SAOLA_COMPILER` | `saola build` | Đường dẫn chỉ định tới binary `rust-saoc` |
 | `SAOLA_NATIVE_DIR` | `saola platform:init`, `saola build` | Đường dẫn thư mục `saola-native` (`swift/`, `kotlin/saolanative/` và crate desktop) |
 | `SAOLA_SWIFT_CACHE` | `saola build` | Thư mục gốc cho DerivedData của Xcode |
-| `SAOLA_APPLE_TEAM_ID` | `saola build` (SwiftUI) | Team id Apple, ghi đè `Signing.xcconfig` |
+| `SAOLA_APPLE_TEAM_ID` | `saola build` (SwiftUI) | Team id Apple, đặt trong `.env`; ghi đè `Signing.xcconfig` |
 | `SAOLA_SIGN_IDENTITY` | `saola build` (SwiftUI) | Chứng chỉ ký số Apple (mặc định ad-hoc `-`) |
 | `SAOLA_IOS_PROVISION_PROFILE` | `saola build --device` | **Tên** provisioning profile (không còn là đường dẫn tệp) |
 | `SAOLA_IOS_ENTITLEMENTS` | `saola build` (SwiftUI) | Tệp entitlements |
-| `SAOLA_ANDROID_KEYSTORE`, `SAOLA_ANDROID_STORE_PASSWORD`, `SAOLA_ANDROID_KEY_ALIAS`, `SAOLA_ANDROID_KEY_PASSWORD` | Gradle | Ký bản Android release (hoặc dùng `keystore.properties`) |
+| `SAOLA_ANDROID_KEYSTORE`, `SAOLA_ANDROID_STORE_PASSWORD`, `SAOLA_ANDROID_KEY_ALIAS`, `SAOLA_ANDROID_KEY_PASSWORD` | Gradle | Ký bản Android release, đặt trong `.env` (hoặc dùng `keystore.properties`) |
 | `SAOLA_GRADLE_BIN` | `saola build` (Compose) | Đường dẫn chỉ định tới `gradle` / `gradlew` |
 | `ANDROID_HOME` / `ANDROID_SDK_ROOT` | `saola platform:init`, Gradle | Thư mục Android SDK ghi vào `local.properties` |
 | `JAVA_HOME` | `saola build` (Compose) | Đường dẫn JDK 21/17 (tự dò trên macOS/Linux nếu bỏ trống) |

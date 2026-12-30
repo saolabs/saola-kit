@@ -192,11 +192,11 @@ It takes no options. A guide or skill you changed stops the command: move it asi
 | `SAOLA_COMPILER` | `saola build` | Explicit path to `rust-saoc` compiler binary |
 | `SAOLA_NATIVE_DIR` | `saola platform:init`, `saola build` | Path to local `saola-native` (`swift/`, `kotlin/saolanative/` and the desktop crate) |
 | `SAOLA_SWIFT_CACHE` | `saola build` | Base folder of Xcode DerivedData |
-| `SAOLA_APPLE_TEAM_ID` | `saola build` (SwiftUI) | Apple team id, overrides `Signing.xcconfig` |
+| `SAOLA_APPLE_TEAM_ID` | `saola build` (SwiftUI) | Apple team id, in `.env`; overrides `Signing.xcconfig` |
 | `SAOLA_SIGN_IDENTITY` | `saola build` (SwiftUI) | Apple code-signing identity (defaults to ad-hoc `-`) |
 | `SAOLA_IOS_PROVISION_PROFILE` | `saola build --device` | Provisioning profile **name** (no longer a file path) |
 | `SAOLA_IOS_ENTITLEMENTS` | `saola build` (SwiftUI) | Entitlements file |
-| `SAOLA_ANDROID_KEYSTORE`, `SAOLA_ANDROID_STORE_PASSWORD`, `SAOLA_ANDROID_KEY_ALIAS`, `SAOLA_ANDROID_KEY_PASSWORD` | Gradle | Android release signing (or use `keystore.properties`) |
+| `SAOLA_ANDROID_KEYSTORE`, `SAOLA_ANDROID_STORE_PASSWORD`, `SAOLA_ANDROID_KEY_ALIAS`, `SAOLA_ANDROID_KEY_PASSWORD` | Gradle | Android release signing, in `.env` (or use `keystore.properties`) |
 | `SAOLA_GRADLE_BIN` | `saola build` (Compose) | Explicit `gradle` / `gradlew` path |
 | `ANDROID_HOME` / `ANDROID_SDK_ROOT` | `saola platform:init`, Gradle | Android SDK root written into `local.properties` |
 | `JAVA_HOME` | `saola build` (Compose) | JDK 21/17 home (auto-detected on macOS/Linux if unset) |

@@ -224,6 +224,7 @@ Lệnh `saola ci:init` tạo sẵn `.github/workflows/saola-release.yml` chạy 
 
 1. **Thay bộ icon app**: trong `platforms/tauri/src-tauri/icons/`, `platforms/android/app/src/main/res/`, và `Assets.xcassets` / `Info.plist` cho Apple.
 2. **Ký số phát hành (Code Signing)**:
-   - **iOS / macOS**: chép `platforms/apple/Signing.example.xcconfig` thành `Signing.xcconfig` (đã gitignore) rồi điền team, hoặc đặt `SAOLA_APPLE_TEAM_ID`; cũng có thể mở project bằng Xcode. Phát hành ngoài Mac App Store thì chạy `xcrun notarytool` cho `.dmg`.
-   - **Android**: chép `platforms/android/keystore.properties.example` thành `keystore.properties` (đã gitignore), hoặc đặt các biến `SAOLA_ANDROID_*`. `--release` tạo cả `.apk` và `.aab` để nộp Google Play.
+   - Khoá ký điền trong `.env`. `saola add native`, `saola platform:init` và `saola build` tự thêm các dòng còn thiếu, kèm cách lấy. Không điền vào `.env.production` (tệp đó được commit).
+   - **iOS / macOS**: điền `SAOLA_APPLE_TEAM_ID`, hoặc chép `platforms/apple/Signing.example.xcconfig` thành `Signing.xcconfig` (đã gitignore); cũng có thể mở project bằng Xcode. Phát hành ngoài Mac App Store thì chạy `xcrun notarytool` cho `.dmg`.
+   - **Android**: tạo tệp khoá bằng `keytool` rồi điền các dòng `SAOLA_ANDROID_*`, hoặc chép `platforms/android/keystore.properties.example` thành `keystore.properties` (đã gitignore). `--release` tạo cả `.apk` và `.aab` để nộp Google Play.
    - **Windows**: thêm thông tin chứng chỉ ký số trong `platforms/tauri/src-tauri/tauri.conf.json`.

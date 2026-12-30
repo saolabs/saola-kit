@@ -515,11 +515,11 @@ plugins {{
     id("org.jetbrains.kotlin.plugin.compose")
 }}
 
-// Release signing: keystore.properties (git-ignored, see keystore.properties.example) or SAOLA_ANDROID_* variables.
+// Release signing: SAOLA_ANDROID_* in the project's .env, or keystore.properties (git-ignored, see keystore.properties.example).
 val signing = Properties().apply {{
     rootProject.file("keystore.properties").takeIf {{ it.exists() }}?.inputStream()?.use {{ load(it) }}
 }}
-fun signingValue(key: String, env: String): String? = signing.getProperty(key)?.ifBlank {{ null }} ?: System.getenv(env)
+fun signingValue(key: String, env: String): String? = signing.getProperty(key)?.ifBlank {{ null }} ?: System.getenv(env)?.ifBlank {{ null }}
 
 android {{
     namespace = "{namespace}"
@@ -758,6 +758,8 @@ pub fn scaffold_target(
     }
 
     let plat = target.platform_dir.trim_end_matches('/');
+    // every way to get a platform (`add native`, `platform:init`, `build`) comes through here
+    report.created.extend(crate::dist_env::scaffold_signing(root, &target.engine, plat, dry_run).map_err(io)?);
     match target.engine.as_str() {
         "swiftui" => {
             // dự án cũ để ở `platforms/ios`: không tự chuyển chỉnh sửa của người dùng, chỉ báo
@@ -1559,6 +1561,12 @@ fn build_compose_apk(
     if let Some(jh) = resolve_java_home() {
         cmd.env("JAVA_HOME", jh);
     }
+    // `.env` lists the signing keys before they have a value, and an older `build.gradle.kts` takes an empty keystore for a path
+    for key in crate::dist_env::ANDROID_SIGNING {
+        if std::env::var_os(key).is_some_and(|value| value.to_string_lossy().trim().is_empty()) {
+            cmd.env_remove(key);
+        }
+    }
     // settings.gradle.kts đọc SAOLA_NATIVE_DIR từ thư mục platforms/android: đường dẫn tương đối của dự án phải thành tuyệt đối
     if let Some(dir) = std::env::var_os("SAOLA_NATIVE_DIR").map(PathBuf::from).filter(|d| d.is_relative()) {
         cmd.env("SAOLA_NATIVE_DIR", fs::canonicalize(root.join(&dir)).unwrap_or(dir));
@@ -1580,7 +1588,7 @@ fn build_compose_apk(
     if release {
         if built_apk.to_string_lossy().ends_with("-unsigned.apk") {
             console.warn(format!(
-                "Release is unsigned: copy {0}/keystore.properties.example to {0}/keystore.properties (or set SAOLA_ANDROID_*).",
+                "Release is unsigned, and Google Play refuses it: fill in the SAOLA_ANDROID_* lines of `.env` (or {}/keystore.properties).",
                 target.platform_dir
             ));
         }

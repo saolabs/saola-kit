@@ -1,4 +1,5 @@
 // Chép thành Signing.xcconfig (đã nằm trong .gitignore) rồi điền. Không commit.
+// Không cần tệp này nếu đã điền SAOLA_APPLE_TEAM_ID trong .env của dự án.
 DEVELOPMENT_TEAM = ABCDE12345
 // Ký thủ công (phát hành): bỏ chú thích
 // CODE_SIGN_STYLE = Manual

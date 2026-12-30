@@ -226,6 +226,7 @@ git tag v1.0.0 && git push --tags
 
 1. **App icons**: replace default icons under `platforms/tauri/src-tauri/icons/`, `platforms/android/app/src/main/res/`, and your Apple `Assets.xcassets` / `Info.plist`.
 2. **Code signing & notarization**:
-   - **iOS / macOS**: copy `platforms/apple/Signing.example.xcconfig` to `Signing.xcconfig` (git-ignored) and set the team, or set `SAOLA_APPLE_TEAM_ID`; you can also open the project in Xcode. Notarize the `.dmg` with `xcrun notarytool` for distribution outside the Mac App Store.
-   - **Android**: copy `platforms/android/keystore.properties.example` to `keystore.properties` (git-ignored), or set the `SAOLA_ANDROID_*` variables. `--release` builds the `.apk` and the `.aab` for Google Play.
+   - The signing keys go in `.env`. `saola add native`, `saola platform:init` and `saola build` add the missing lines, with how to get each one. Keep them out of `.env.production`, which is committed.
+   - **iOS / macOS**: fill in `SAOLA_APPLE_TEAM_ID`, or copy `platforms/apple/Signing.example.xcconfig` to `Signing.xcconfig` (git-ignored); you can also open the project in Xcode. Notarize the `.dmg` with `xcrun notarytool` for distribution outside the Mac App Store.
+   - **Android**: create the key file with `keytool` and fill in the `SAOLA_ANDROID_*` lines, or copy `platforms/android/keystore.properties.example` to `keystore.properties` (git-ignored). `--release` builds the `.apk` and the `.aab` for Google Play.
    - **Windows**: configure certificate signing in `platforms/tauri/src-tauri/tauri.conf.json`.

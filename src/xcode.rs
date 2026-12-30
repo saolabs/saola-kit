@@ -178,7 +178,7 @@ pub fn build(
             cmd.arg("-allowProvisioningUpdates");
         } else {
             console.warn(format!(
-                "No Apple team: unsigned archive, no .ipa. Copy {}/Signing.example.xcconfig to Signing.xcconfig (or set SAOLA_APPLE_TEAM_ID).",
+                "No Apple team: unsigned archive, no .ipa. Fill in SAOLA_APPLE_TEAM_ID in `.env` (or DEVELOPMENT_TEAM in {}/Signing.xcconfig).",
                 plat_dir.display()
             ));
             cmd.arg("CODE_SIGNING_ALLOWED=NO");

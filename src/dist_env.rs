@@ -1,6 +1,7 @@
-//! Where a packaged app finds its server: `SAOLA_DIST_*` from the environment and the `.env` files, read the way `sao-dist` reads them.
+//! The `.env` files of a packaged app: where it finds its server (`SAOLA_DIST_*`, read the way `sao-dist` reads them), and the keys
+//! that sign it.
 use serde_json::Value;
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, fs, io::Write, path::Path};
 
 pub const API_URL: &str = "SAOLA_DIST_API_URL";
 const PRODUCTION: &str = ".env.production";
@@ -62,6 +63,61 @@ pub fn scaffold(root: &Path) -> std::io::Result<bool> {
     let gap = if current.is_empty() { "" } else if current.ends_with('\n') { "\n" } else { "\n\n" };
     fs::write(path, format!("{current}{gap}{PRODUCTION_BODY}"))?;
     Ok(true)
+}
+
+/// The variables Gradle signs a release with (`app/build.gradle.kts`).
+pub const ANDROID_SIGNING: [&str; 4] =
+    ["SAOLA_ANDROID_KEYSTORE", "SAOLA_ANDROID_STORE_PASSWORD", "SAOLA_ANDROID_KEY_ALIAS", "SAOLA_ANDROID_KEY_PASSWORD"];
+const APPLE_SIGNING: [&str; 1] = ["SAOLA_APPLE_TEAM_ID"];
+
+/// Lists the signing keys of an `engine` in `.env`, and in `.env.example` for the rest of the team, so nobody has to know their names.
+/// Only keys a file does not mention are added, at its end; a commented one counts as mentioned. A file that does not exist is not
+/// created: the application would start without the rest of its settings. Returns what was added (with `dry_run`, what would be).
+pub fn scaffold_signing(root: &Path, engine: &str, platform_dir: &str, dry_run: bool) -> std::io::Result<Vec<String>> {
+    let (keys, about): (&[&str], String) = match engine {
+        "swiftui" => (
+            &APPLE_SIGNING,
+            "# Signs the iOS app (`saola build <app>:ios --device --release`): the Team ID of your Apple Developer account, on\n# developer.apple.com under Membership details.\n".into(),
+        ),
+        "compose" => (
+            &ANDROID_SIGNING,
+            format!(
+                "# Signs the Android app (`saola build <app>:android --release`). Create the key once, inside {platform_dir}, and back it up:\n#   keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload\n# Then set SAOLA_ANDROID_KEYSTORE=release.jks (a path from {platform_dir}), and write the passwords in 'single quotes'.\n"
+            ),
+        ),
+        _ => return Ok(Vec::new()),
+    };
+    let mut added = Vec::new();
+    for name in [".env", ".env.example"] {
+        let path = root.join(name);
+        let current = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
+        let missing: Vec<&str> = keys.iter().copied().filter(|key| !mentions(&current, key)).collect();
+        if missing.is_empty() {
+            continue;
+        }
+        if !dry_run {
+            let gap = if current.is_empty() { "" } else if current.ends_with('\n') { "\n" } else { "\n\n" };
+            let lines: String = missing.iter().map(|key| format!("{key}={}\n", if key.ends_with("_ALIAS") { "upload" } else { "" })).collect();
+            let secret = "# Write the values in `.env` or the CI's secrets, never in a file git tracks (`.env.example`, `.env.production`).\n";
+            // appended, not rewritten: the file holds the application's own secrets
+            fs::OpenOptions::new().append(true).open(&path)?.write_all(format!("{gap}{about}{secret}{lines}").as_bytes())?;
+        }
+        added.push(format!("{name}: {}", missing.join(", ")));
+    }
+    Ok(added)
+}
+
+/// Whether a line of a dotenv file sets `key`, commented out or not.
+fn mentions(text: &str, key: &str) -> bool {
+    text.lines().any(|line| {
+        let line = line.trim_start_matches([' ', '\t', '#']);
+        let line = line.strip_prefix("export ").unwrap_or(line).trim_start();
+        line.strip_prefix(key).is_some_and(|rest| rest.trim_start().starts_with('='))
+    })
 }
 
 /// An address only the machine that builds can reach.
@@ -131,6 +187,36 @@ mod tests {
         fs::write(root.join(".env.production"), "A=1").unwrap();
         assert!(scaffold(&root).unwrap());
         assert!(fs::read_to_string(root.join(".env.production")).unwrap().starts_with("A=1\n\n#"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn signing_keys_are_listed_once_and_nothing_else_changes() {
+        let root = root("signing");
+        // no `.env`: none is made up
+        assert!(scaffold_signing(&root, "compose", "platforms/android", false).unwrap().is_empty());
+        assert!(!root.join(".env").exists());
+
+        fs::write(root.join(".env"), "APP_KEY=secret\nSAOLA_ANDROID_KEYSTORE=mine.jks\n# SAOLA_ANDROID_KEY_ALIAS=\nMY_SAOLA_ANDROID_KEY_PASSWORD=x").unwrap();
+        let read = || fs::read_to_string(root.join(".env")).unwrap();
+        let before = read();
+        let expected = [".env: SAOLA_ANDROID_STORE_PASSWORD, SAOLA_ANDROID_KEY_PASSWORD"];
+        assert_eq!(scaffold_signing(&root, "compose", "platforms/android", true).unwrap(), expected);
+        assert_eq!(read(), before, "a dry run writes nothing");
+        assert_eq!(scaffold_signing(&root, "compose", "platforms/android", false).unwrap(), expected);
+        assert!(read().starts_with(&format!("{before}\n\n#")), "{}", read());
+        let after = read();
+        assert!(scaffold_signing(&root, "compose", "platforms/android", false).unwrap().is_empty());
+        assert!(scaffold_signing(&root, "tauri", "platforms/tauri", false).unwrap().is_empty());
+        assert_eq!(read(), after);
+
+        fs::write(root.join(".env.example"), "").unwrap();
+        assert_eq!(
+            scaffold_signing(&root, "swiftui", "platforms/apple", false).unwrap(),
+            [".env: SAOLA_APPLE_TEAM_ID", ".env.example: SAOLA_APPLE_TEAM_ID"]
+        );
+        let vars: Vec<(String, String)> = dotenvy::from_path_iter(root.join(".env")).unwrap().collect::<Result<_, _>>().unwrap();
+        assert!(vars.contains(&("APP_KEY".into(), "secret".into())) && vars.contains(&("SAOLA_APPLE_TEAM_ID".into(), String::new())));
         fs::remove_dir_all(root).unwrap();
     }
 
