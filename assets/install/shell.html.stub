@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="/saola/{{ saola_context }}/{{ saola_context }}.css">
   <script type="module" src="/saola/{{ saola_context }}/{{ saola_context }}.js"></script>
   {%- endif %}
+  {# `<link rel="stylesheet">` and `<style>` of the layout and the page -#}
+  {% block head_assets %}{% endblock %}
 </head>
 <body>
   {%- set page_body %}{% block page %}{% endblock %}{% endset %}

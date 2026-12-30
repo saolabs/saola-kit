@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- (install) The document template has a `head_assets` block, so the stylesheets and `<style>` of a layout or page are in the first HTML instead of being added by the browser (`saola-compiler` 0.0.24). An existing project adds `{% block head_assets %}{% endblock %}` before `</head>` in `resources/views/_system/app.html`.
+
 ## 0.9.2 - 2026-12-30
 - (ci) **Fix:** the workflow of `saola ci:init` could not run. Its expressions came out as `${ matrix.os }`, it did not install `rust-saoc`, and the Android and SwiftUI jobs did not have the sources of saola-native. Run `saola ci:init --force` to write yours again.
 - (cli) The `saola` command is a native program from `cargo install saola-compiler` (0.0.23), no longer part of the npm package `@saolabs/builder`. It works from any folder of a project, and `saola new <name>` creates an app with saola-kit registered and installed. `saola:add web` installs it, and `saola:build` and the `vite.saola.ts` of new projects no longer ask npm for it. In a project made by 0.9.0 or 0.9.1, change `npx --no-install saola compile` to `saola compile` in `vite.saola.ts` before moving to builder 2.0.
