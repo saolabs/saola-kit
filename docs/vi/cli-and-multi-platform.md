@@ -8,14 +8,19 @@ Tổng hợp đầy đủ toàn bộ lệnh CLI, tham số, preset, quy tắc k�
 
 ## Chi tiết các lệnh CLI
 
-Tất cả các lệnh đều chạy tại thư mục gốc chứa `Cargo.toml` bằng cú pháp `cargo run -- <lệnh> [tham số]`.
+Các lệnh chạy được ở mọi thư mục trong ứng dụng.
 
-### `saola:config:init`
+- Mọi việc nằm trong một lệnh `saola`. Cài một lần cho mỗi máy bằng `cargo install saola-compiler`; lệnh dùng đúng `@saolabs/builder` dự án đã khoá. Đừng dùng `npx saola`: gói npm tên đó không phải của Saola.
+- `saola new <tên>` tạo ứng dụng: `laravel new <tên> --rust`, saola-kit kèm provider trong `src/app.rs`, rồi `saola install`.
+- Mỗi lệnh ở trang này là lệnh console của app: `saola build web` chính là `cargo run -- saola:build web`, dùng cách sau ở nơi chưa cài `saola`.
+- Builder có thêm `saola check` (cú pháp và kiểu của `.sao`, `.ts`), `saola compile` (view, `--watch`, `--check`) và `saola dist` (một gói tĩnh).
+
+### `saola config:init`
 
 Khởi tạo hoặc đặt lại phần `apps` và `defaults` trong `sao.config.json` theo một preset kiến trúc.
 
 ```sh
-cargo run -- saola:config:init \
+saola config:init \
   --preset <default|native|unified|split-mobile|per-platform|multi-app> \
   [--name "Tên App"] [--id com.acme.app] [--api-url URL] [--force] [--config sao.config.json]
 ```
@@ -29,12 +34,12 @@ cargo run -- saola:config:init \
 | `per-platform` | `web`, `desktop`, `ios`, `android` | Mỗi nền tảng dùng một context riêng |
 | `multi-app` | `web`, `app`, `admin`, `admin_mobile` | Tách hai app `user` và `admin` với bundle ID và guard riêng |
 
-### `saola:context:add`
+### `saola context:add`
 
 Thêm hoặc cập nhật một context trong `sao.config.json`.
 
 ```sh
-cargo run -- saola:context:add <name> \
+saola context:add <name> \
   [--extends CTX] [--views REL_PATH] \
   [--mode standalone|theme|admin-theme] [--theme NAME] \
   [--router history|hash] [--guard NAME] [--fallback-layout LAYOUT] \
@@ -43,12 +48,12 @@ cargo run -- saola:context:add <name> \
 
 Thêm `--mkdir` để tạo sẵn cây thư mục `resources/saola/<context>/{app,assets/css,views/{components,layouts,modules}}` (hoặc `themes/<theme>/...` khi dùng `--theme` / `--mode theme`).
 
-### `saola:app:add`
+### `saola app:add`
 
 Thêm một sản phẩm app phát hành (`user`, `admin`, `staff`…) vào mục `apps` của `sao.config.json`.
 
 ```sh
-cargo run -- saola:app:add <name> \
+saola app:add <name> \
   [--title "Tên hiển thị"] [--id com.acme.admin] [--context CTX] [--api-url URL] \
   [--web CTX|false] [--desktop CTX|true|false] [--mobile CTX|true|false] \
   [--ios CTX] [--android CTX] \
@@ -56,12 +61,12 @@ cargo run -- saola:app:add <name> \
   [--guard NAME] [--force] [--config sao.config.json]
 ```
 
-### `saola:app:target`
+### `saola app:target`
 
 Ghi đè cấu hình của một target trên app mà không ảnh hưởng tới các target khác.
 
 ```sh
-cargo run -- saola:app:target <app> <target> \
+saola app:target <app> <target> \
   [--context CTX] [--engine ssr|spa|tauri|electron|swiftui|compose|native] \
   [--mode ssr|spa] [--id BUNDLE_ID] [--api-url URL] \
   [--out-dir DIR] [--platform-dir DIR] [--disable] [--config sao.config.json]
@@ -69,48 +74,48 @@ cargo run -- saola:app:target <app> <target> \
 
 Các `<target>` hợp lệ: `web`, `desktop`, `macos`, `windows`, `linux`, `mobile`, `ios`, `android`.
 
-### `saola:config:show`
+### `saola config:show`
 
 Hiển thị bảng cấu hình đã phân giải (hỗ trợ `--json`) kèm giá trị biến môi trường đã mở rộng.
 
 ```sh
-cargo run -- saola:config:show [app|app:target] [--json] [--config sao.config.json]
+saola config:show [app|app:target] [--json] [--release] [--config sao.config.json]
 ```
 
-### `saola:add`
+### `saola add`
 
-Với preset `native`, `saola:add native` tạo các dự án native đã cấu hình. Preset `default` vẫn dùng Tauri.
+Với preset `native`, `saola add native` tạo các dự án native đã cấu hình. Preset `default` vẫn dùng Tauri.
 
 `web` (mọi target khác đều kèm nó) còn thêm `serverViews` vào `sao.config.json`, script npm `build:sao` và `dev:sao`, tiến trình `sao` trong script `dev` của skeleton, và `/storage/saola` vào `.gitignore`. Script và mục `serverViews` bạn tự đặt được giữ nguyên.
 
 Cài đặt thư viện, gói npm và mã vỏ nền tảng cho `web`, `electron`, `native`, `ios`, `android`.
 
 ```sh
-cargo run -- saola:add [targets...] [--engine swiftui|compose|tauri] [--dry-run] [--config sao.config.json]
+saola add [targets...] [--engine swiftui|compose|tauri] [--dry-run] [--config sao.config.json]
 ```
 
-### `saola:platform:init`
+### `saola platform:init`
 
 Tạo project nền tảng còn thiếu: project Xcode, project Gradle (kèm wrapper), project npm cho Electron, file mẫu cấu hình ký và thư mục view của context. Không ghi đè file đã tồn tại trừ khi truyền `--force`. Tự khởi tạo `sao.config.json` theo preset `default` nếu chưa có.
 
 ```sh
-cargo run -- saola:platform:init [spec] [--force] [--dry-run] [--config sao.config.json]
+saola platform:init [spec] [--force] [--dry-run] [--config sao.config.json]
 ```
 
-### `saola:export-dist`
+### `saola export-dist`
 
 Xuất bảng route và liên kết chéo context từ `SaolaServiceProvider` ra file JSON.
 
 ```sh
-cargo run -- saola:export-dist [contexts...] [--out storage/saola/dist-runtime.json]
+saola export-dist [contexts...] [--out storage/saola/dist-runtime.json]
 ```
 
-### `saola:build`
+### `saola build`
 
 Tự tạo file cấu hình thiếu, xuất runtime routes, biên dịch view và build bộ cài / gói phân phối.
 
 ```sh
-cargo run -- saola:build [spec] \
+saola build [spec] \
   [--platform ios|macos] [--device] [--no-installer] \
   [--codegen-only] [--skip-export] [--release] [--config sao.config.json]
 ```
@@ -123,21 +128,23 @@ cargo run -- saola:build [spec] \
 - `--skip-export`: dùng lại file `storage/saola/dist-runtime.json` đang có.
 - Khi chạy `all`, các target không hỗ trợ trên hệ điều hành hiện tại (ví dụ `swiftui` trên Windows/Linux) được bỏ qua có thông báo và hiện trong bảng tổng kết.
 
-### `saola:ci:init`
+### `saola ci:init`
 
 Sinh file workflow GitHub Actions chạy trên `macos-latest`, `windows-latest` và `ubuntu-latest` cho tất cả target `tauri`, `compose`, `swiftui` đang cấu hình. Không ghi đè file đã chỉnh tay trừ khi dùng `--force`.
 
 ```sh
-cargo run -- saola:ci:init [--out .github/workflows/saola-release.yml] [--force] [--dry-run] [--config sao.config.json]
+saola ci:init [--out .github/workflows/saola-release.yml] [--force] [--dry-run] [--config sao.config.json]
 ```
 
-### `saola:agents`
+### `saola agents`
 
-Cài tài liệu hướng dẫn agent đi kèm `saola-kit` vào `.agents/saola/` và cập nhật `AGENTS.md`.
+Cài tài liệu hướng dẫn agent đi kèm `saola-kit` vào `.agents/saola/`, bảy skill vào `.claude/skills/`, và thêm liên kết trong `AGENTS.md`.
 
 ```sh
-cargo run -- saola:agents [--dir .agents/saola] [--force] [--dry-run]
+saola agents
 ```
+
+Lệnh không có tuỳ chọn. Gặp tài liệu hay skill bạn đã sửa thì lệnh dừng: dời tệp đó đi rồi chạy lại.
 
 ---
 
@@ -181,15 +188,15 @@ cargo run -- saola:agents [--dir .agents/saola] [--force] [--dry-run]
 
 | Biến | Dùng bởi | Ý nghĩa |
 | --- | --- | --- |
-| `SAOLA_DIST_API_URL` | `sao.config.json`, `sao-dist` | Ghi đè địa chỉ gốc của `api` khi đóng gói desktop/mobile |
-| `SAOLA_COMPILER` | `saola:build` | Đường dẫn chỉ định tới binary `rust-saoc` |
-| `SAOLA_NATIVE_DIR` | `saola:platform:init`, `saola:build` | Đường dẫn thư mục `saola-native` (`swift/`, `kotlin/saolanative/` và crate desktop) |
-| `SAOLA_SWIFT_CACHE` | `saola:build` | Thư mục gốc cho DerivedData của Xcode |
-| `SAOLA_APPLE_TEAM_ID` | `saola:build` (SwiftUI) | Team id Apple, ghi đè `Signing.xcconfig` |
-| `SAOLA_SIGN_IDENTITY` | `saola:build` (SwiftUI) | Chứng chỉ ký số Apple (mặc định ad-hoc `-`) |
-| `SAOLA_IOS_PROVISION_PROFILE` | `saola:build --device` | **Tên** provisioning profile (không còn là đường dẫn tệp) |
-| `SAOLA_IOS_ENTITLEMENTS` | `saola:build` (SwiftUI) | Tệp entitlements |
+| `SAOLA_DIST_API_URL` | `sao.config.json`, `saola dist` | Ghi đè địa chỉ gốc của `api` khi đóng gói desktop/mobile |
+| `SAOLA_COMPILER` | `saola build` | Đường dẫn chỉ định tới binary `rust-saoc` |
+| `SAOLA_NATIVE_DIR` | `saola platform:init`, `saola build` | Đường dẫn thư mục `saola-native` (`swift/`, `kotlin/saolanative/` và crate desktop) |
+| `SAOLA_SWIFT_CACHE` | `saola build` | Thư mục gốc cho DerivedData của Xcode |
+| `SAOLA_APPLE_TEAM_ID` | `saola build` (SwiftUI) | Team id Apple, ghi đè `Signing.xcconfig` |
+| `SAOLA_SIGN_IDENTITY` | `saola build` (SwiftUI) | Chứng chỉ ký số Apple (mặc định ad-hoc `-`) |
+| `SAOLA_IOS_PROVISION_PROFILE` | `saola build --device` | **Tên** provisioning profile (không còn là đường dẫn tệp) |
+| `SAOLA_IOS_ENTITLEMENTS` | `saola build` (SwiftUI) | Tệp entitlements |
 | `SAOLA_ANDROID_KEYSTORE`, `SAOLA_ANDROID_STORE_PASSWORD`, `SAOLA_ANDROID_KEY_ALIAS`, `SAOLA_ANDROID_KEY_PASSWORD` | Gradle | Ký bản Android release (hoặc dùng `keystore.properties`) |
-| `SAOLA_GRADLE_BIN` | `saola:build` (Compose) | Đường dẫn chỉ định tới `gradle` / `gradlew` |
-| `ANDROID_HOME` / `ANDROID_SDK_ROOT` | `saola:platform:init`, Gradle | Thư mục Android SDK ghi vào `local.properties` |
-| `JAVA_HOME` | `saola:build` (Compose) | Đường dẫn JDK 21/17 (tự dò trên macOS/Linux nếu bỏ trống) |
+| `SAOLA_GRADLE_BIN` | `saola build` (Compose) | Đường dẫn chỉ định tới `gradle` / `gradlew` |
+| `ANDROID_HOME` / `ANDROID_SDK_ROOT` | `saola platform:init`, Gradle | Thư mục Android SDK ghi vào `local.properties` |
+| `JAVA_HOME` | `saola build` (Compose) | Đường dẫn JDK 21/17 (tự dò trên macOS/Linux nếu bỏ trống) |

@@ -4,11 +4,11 @@ Mandatory rules. Full reasoning: `docs/URL_AND_ROUTE_RULES.md` in the Saola ecos
 
 ## URLs in views
 
-- A `.sao` view never writes an internal path. Links, forms, navigation and API calls all go through `href('<route name>', params)`; in a script use `App.Router.href(...)` or `App.Router.go(...)`.
+- A `.sao` view never writes an internal path. Links, forms, navigation and API calls all go through `href('<route name>', params)`; navigate with `go('<route name>', params)`. Both are built into `.sao` templates and scripts; a `.ts` file imports them from `@saolabs/client` (versions: [script.md](script.md#rules)). `App.Router.href(...)` and `App.Router.go(...)` are the long form.
   - Wrong: `<a href="/todos">`, `<form action="/save">`, `navigate('/home')`, `location.href = '/login'`, `http.get('/api/todos')`, `'/api/todos/' + id`.
-  - Right: `<a href="{{ href('todos') }}">`, `App.Router.go('todos')`, `http.get(App.Router.href('api.todos.index'))`, `App.Router.href('api.todos.update', { id })`.
+  - Right: `<a href="{{ href('todos') }}">`, `go('todos')`, `App.Http.get(href('api.todos.index'))`, `href('api.todos.update', { id })`.
 - Why: a prefix, a per-language slug, a domain or the origin of a static/desktop/mobile build is a routing concern. Views must not change when it moves.
-- `sao-dist` refuses to build while a view still contains a literal internal path. A single deliberate exception takes the marker `sao-allow-url` on the same line, with the reason in review.
+- `saola dist` refuses to build while a view still contains a literal internal path. A single deliberate exception takes the marker `sao-allow-url` on the same line, with the reason in review.
 
 ## Route names
 
@@ -17,9 +17,10 @@ Mandatory rules. Full reasoning: `docs/URL_AND_ROUTE_RULES.md` in the Saola ecos
 - The name is the contract; the URL is not. Change URLs freely, rename routes only with every `href()` caller.
 - Pass parameters as `href(name, params)`, never by concatenating strings.
 
-## Static, desktop and mobile builds (`sao-dist`)
+## Static, desktop and mobile builds (`saola dist`)
 
 - `href()` is relative inside its own context and a full URL for another context or `api`, from `productionUrl` / `apiUrl` in `sao.config.json` or `SAOLA_DIST_*`. Never write an origin in a view.
+- In a Tauri or Electron app, a link to a page of another context therefore leaves the app: it carries the website's address and opens in the person's browser. Give a page that must open inside the app a route in the app's own context.
 - The build switches authentication to a bearer access token by itself (`auth.mode: 'bearer'`). Do not set it in views or application code.
 
 ## Authentication
@@ -31,4 +32,10 @@ Mandatory rules. Full reasoning: `docs/URL_AND_ROUTE_RULES.md` in the Saola ecos
 - Login endpoints are rate limited per account and address, answer identically for an unknown account and a wrong password, and cost one hash check in both cases.
 - A cookie page notices a logout in another tab by itself (`AuthTabSync`); do not add per-view workarounds. A 401 while signed in triggers a session check, not a silent failure.
 - A browser app on the API's own site can keep the refresh token in an HttpOnly cookie instead (`auth.options.refreshCookie`): the server sets `saola_refresh` (`HttpOnly`, `SameSite=Strict`, `Path=/api/auth`) only when the request carries `x-saola-refresh: cookie`, omits `refresh_token` from the body, and honours the cookie only with that header. Sample: `saola-example/src/modules/auth/handlers.rs`.
-- In a Tauri app the tokens live in the OS keychain (`KeychainTokenStorage`, commands `secure_get/secure_set/secure_delete`, crate `saola-native`, wired in `generate_handler!`); never in localStorage, cookies or files.
+- In a Tauri app the tokens live in the OS keychain (`KeychainTokenStorage`, commands `secure_get/secure_set/secure_delete`, crate `saola-tauri`, wired in `generate_handler!` by `saola add native`); never in localStorage, cookies or files.
+- Google and similar providers refuse to sign people in inside a web view. In an app, call `App.Auth.oauth(start, exchange, scheme, query)`; `start` and `exchange` are route names.
+  1. The route `start` opens in the person's browser (the system sign-in sheet on iOS and macOS). When the sign-in succeeds, the server redirects to `<scheme>://...?ticket=...` with a ticket that works once and expires within minutes. Never put the `state` in that address.
+  2. The client posts the ticket to the route `exchange`. A Tauri app adds a secret `state` to `start` and sends it again with the ticket: store it with the ticket, refuse a ticket whose `state` differs, and answer like a token login. Native iOS and Android apps send only the ticket and keep a cookie session.
+  3. The result is `false` when the person did not come back within ten minutes, so leave the form usable. It throws when the server refuses the ticket.
+- In a view of a web-view app, show that button only when `App.Auth.canOauth` is true; on the website it is false and the button is a plain link to the start route. Native apps do not have `canOauth`: call `oauth` directly in the `x.native.sao` pair.
+- `scheme` is the app's name in lower case, letters and digits only; `saola add native` and `saola platform:init` register it. It reaches an installed app, not `tauri dev`.

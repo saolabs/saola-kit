@@ -34,7 +34,7 @@ Saola always supports all three presentation modes. Pick the mode per context ba
 ### Rules for agents
 
 1. **Default mobile and desktop to Direct views (`standalone`)** unless the user explicitly asks for switchable themes on mobile/desktop.
-2. **Never place a loose CSS file at `{context}/foo.css` or `{context}/themes/default/foo.css`.** Always put it in `assets/css/app.css`; `sao-dist` discovers `{context}/assets/css/app.css` and `{context}/themes/{theme}/assets/css/app.css` automatically without manual `dist.assets` or `dist.styles` entries.
+2. **Never place a loose CSS file at `{context}/foo.css` or `{context}/themes/default/foo.css`.** Always put it in `assets/css/app.css`; `saola dist` and `saola build` discover `{context}/assets/css/app.css` and `{context}/themes/{theme}/assets/css/app.css` automatically without manual `dist.assets` or `dist.styles` entries.
 3. **Use relative view variables inside `.sao` (`@extends(__layout__ + 'base')`, `@use(__component__ + 'card' as Card)`)** and shared client helpers under `resources/saola/_app/`.
 4. Keep auth/guest middleware aligned on server routes and client guards, handle loading/empty/error states with `@await`, and source UI copy from locale catalogs.
 

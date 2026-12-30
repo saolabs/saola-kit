@@ -270,7 +270,7 @@ pub fn ssr_chain(views_dir: &str, view_key: &str, data: &Value) -> Value {
     Value::Object(out)
 }
 
-/// What `sao-dist` needs to package a context without a running server, in the shape of the builder's `export-dist.php`:
+/// What `saola dist` needs to package a context without a running server, in the shape of the builder's `export-dist.php`:
 /// per context the client route table, `href()` links, the language scope and the view-name constants. No request, no
 /// controller, no data: only what is declared at boot. `__site` is not known here and is left out.
 pub async fn dist_runtime(contexts: &[String]) -> Value {
@@ -295,7 +295,7 @@ pub async fn dist_runtime(contexts: &[String]) -> Value {
     Value::Object(out)
 }
 
-/// Write [`dist_runtime`] to a file for `sao-dist` (`dist.runtime` in `sao.config.json`), so a client-only build reads the
+/// Write [`dist_runtime`] to a file for `saola dist` (`dist.runtime` in `sao.config.json`), so a client-only build reads the
 /// routes from here instead of declaring them a second time.
 ///
 /// `contexts` empty means every context that has a client (not `Api`).

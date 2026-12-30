@@ -22,7 +22,7 @@ fn configured_native(cfg: &serde_json::Value) -> Result<Vec<crate::config_cmd::R
 
 /// What a target is for, shown by `saola:add` with no argument.
 const TARGETS: &[(&str, &str)] = &[
-    ("web", "Pages in a browser: server-rendered, and a static SPA built with sao-dist"),
+    ("web", "Pages in a browser: server-rendered, and a static SPA built with saola dist"),
     ("electron", "A desktop app in Electron (platforms/electron) around the same build; needs only Node; includes web"),
     ("native", "Configured native platforms (preset native), otherwise Tauri; includes web"),
     ("ios", "SwiftUI or Tauri for iOS (needs Xcode); includes native"),
@@ -33,7 +33,7 @@ const TARGETS: &[(&str, &str)] = &[
 const TAURI_DIR: &str = "platforms/tauri";
 const TAURI_CRATE: &str = "platforms/tauri/src-tauri";
 /// The built site each shell loads. A shell talks to the API across origins (absolute `apiUrl`, Bearer), so it has its own dist,
-/// built from `sao.dist.<shell>.json` with `outDir` `build/<shell>`; `sao-dist` writes it to `<outDir>/<context>`.
+/// built from `sao.dist.<shell>.json` with `outDir` `build/<shell>`; `saola dist` writes it to `<outDir>/<context>`.
 const TAURI_DIST: &str = "build/tauri/web";
 
 /// The `dev` script of the Laravel for Rust skeleton, and the same with the process that compiles `.sao` views on save.
@@ -100,14 +100,14 @@ pub fn plan(targets: &[&str], app: &str) -> Vec<Step> {
             "web" => {
                 steps.push(Step::new(".", "npm", &["init", "-y"], "package.json for the client toolchain").skip_if_in("package.json", "\"name\""));
                 steps.push(
-                    Step::new(".", "npm", &["pkg", "set", "type=module"], "the client and sao-dist are ES modules").skip_if_in("package.json", "\"type\": \"module\""),
+                    Step::new(".", "npm", &["pkg", "set", "type=module"], "the client and saola dist are ES modules").skip_if_in("package.json", "\"type\": \"module\""),
                 );
                 steps.push(
                     Step::new(".", "cargo", &["add", "saola-kit", "--features", "page"], "pages: SaolaPage, views and SSR")
                         .skip_if_in("Cargo.toml", "\"page\""),
                 );
                 steps.push(
-                    Step::new(".", "cargo", &["install", "saola-compiler"], "rust-saoc: compiles .sao to client JS and server templates")
+                    Step::new(".", "cargo", &["install", "saola-compiler"], "the `saola` command and rust-saoc, which compiles .sao to client JS and server templates")
                         .skip_if_binary("rust-saoc"),
                 );
                 steps.push(
@@ -115,7 +115,7 @@ pub fn plan(targets: &[&str], app: &str) -> Vec<Step> {
                         .skip_if_in("package.json", "\"@saolabs/client\""),
                 );
                 steps.push(
-                    Step::new(".", "npm", &["install", "-D", "@saolabs/builder@^1.18.2"], "the `saola` command: compile, check, web and dist builds")
+                    Step::new(".", "npm", &["install", "-D", "@saolabs/builder@^1.18.2"], "what `saola` runs for compile, check, web and dist builds")
                         .skip_if_in("package.json", "\"@saolabs/builder\""),
                 );
                 for (script, command, why) in [
@@ -211,7 +211,7 @@ pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
     if targets.contains(&"native") {
         notes.push("native: set `identifier` in platforms/tauri/src-tauri/tauri.conf.json to the app identifier from the design; it is permanent (changing it after release signs every user out)");
         notes.push("native: platforms/tauri/src-tauri/src/lib.rs must start from saola_tauri::browser(tauri::Builder::default()) and register saola_tauri::{secure_get, secure_set, secure_delete, open_url, sign_in}; saola:add does it unless the file already has its own invoke_handler");
-        notes.push("native: desktop and mobile default to Tauri; initialize `sao.config.json` with `cargo run -- saola:config:init` (or `saola:app:add`), build the dist with `npx sao-dist --app main:desktop --mode app`, then `tauri build` in platforms/tauri");
+        notes.push("native: desktop and mobile default to Tauri; initialize `sao.config.json` with `saola config:init` (or `saola app:add`), build the dist with `saola dist --app main:desktop --mode app`, then `tauri build` in platforms/tauri");
     }
     if targets.contains(&"ios") {
         notes.push("ios: needs Xcode; build with `npm run tauri -- ios build` or `ios dev`");
@@ -220,7 +220,7 @@ pub fn prerequisites(targets: &[&str]) -> Vec<&'static str> {
         notes.push("android: needs JDK 17, the Android SDK and NDK (JAVA_HOME, ANDROID_HOME, NDK_HOME); build with `npm run tauri -- android build`");
     }
     if targets.contains(&"electron") {
-        notes.push("electron: serve the sao-dist output from app://saola and allow that origin in the API's CORS (see @saolabs/builder docs/STANDALONE_DIST.md); build the shell's dist into build/electron (sao-dist with outDir build/electron), then `npm run start` or `npm run dist` in platforms/electron");
+        notes.push("electron: serve the saola dist output from app://saola and allow that origin in the API's CORS (see @saolabs/builder docs/STANDALONE_DIST.md); build the shell's dist into build/electron (saola dist with outDir build/electron), then `npm run start` or `npm run dist` in platforms/electron");
     }
     notes
 }
@@ -230,7 +230,9 @@ fn already_done(root: &Path, step: &Step) -> bool {
         // an outdated `rust-saoc` on PATH would pass a plain "is it there" check and fail at build time
         let ready = if name == "rust-saoc" {
             // a source checkout is built, not installed: the build says how when it is missing
-            crate::platform::find_compiler(root).is_some() || crate::platform::compiler_source(root).is_some()
+            // and one from before 0.0.23 came without the `saola` command, which the npm scripts below call
+            let has_saola = || Command::new("saola").arg("--help").output().is_ok();
+            (crate::platform::find_compiler(root).is_some() && has_saola()) || crate::platform::compiler_source(root).is_some()
         } else {
             Command::new(name).arg("--help").output().is_ok()
         };
@@ -286,13 +288,13 @@ async fn add(
         for (name, what) in TARGETS {
             console.line(format!("  {name:<9} {what}"));
         }
-        console.line("Usage: saola:add <target…> [--engine swiftui|compose|tauri] [--dry-run]");
+        console.line("Usage: saola add <target…> [--engine swiftui|compose|tauri] [--dry-run]");
         return Ok(());
     }
     let requested = resolve(&targets).map_err(laravel::Error::msg)?;
     let root = Path::new(".");
     if !root.join("Cargo.toml").is_file() {
-        return Err(laravel::Error::msg("Run saola:add in the application directory containing Cargo.toml"));
+        return Err(laravel::Error::msg("Run `saola add` in the application directory containing Cargo.toml"));
     }
 
     let (mut cfg, created_cfg) = if dry_run && !root.join(&config).exists() {
@@ -492,7 +494,7 @@ async fn add(
         console.success(if dry_run { "Plan only; nothing was run." } else { "Libraries installed." });
         Ok(())
     } else {
-        Err(laravel::Error::msg(format!("these steps failed, fix and rerun saola:add:\n  {}", failed.join("\n  "))))
+        Err(laravel::Error::msg(format!("these steps failed, fix and rerun `saola add`:\n  {}", failed.join("\n  "))))
     }
 }
 

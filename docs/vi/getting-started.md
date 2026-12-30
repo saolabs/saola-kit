@@ -8,7 +8,7 @@ Tài liệu này hướng dẫn từng bước từ lúc khởi tạo một dự
 
 ## Chuẩn bị môi trường (cài 1 lần)
 
-- **Công cụ nền tảng**: Rust toolchain (`rustup`), Node.js 20+, `laravel-cli` (`cargo install laravel-cli`) và `saola-compiler` (`cargo install saola-compiler` để có `rust-saoc`).
+- **Công cụ nền tảng**: Rust toolchain (`rustup`), Node.js 20+, Laravel CLI (`curl -fsSL https://laravel.com/install.sh | sh`) và `saola-compiler` (`cargo install saola-compiler` để có `saola` và `rust-saoc`).
 - **Desktop (Tauri)**: bộ công cụ WebView của hệ điều hành (Xcode Command Line Tools trên macOS; WebKitGTK + `build-essential` trên Linux; WebView2 + MSVC Build Tools trên Windows).
 - **Apple Native (iOS & macOS SwiftUI)**: máy macOS đã cài Xcode.
 - **Android Native (Jetpack Compose)**: JDK 21 và Android SDK (`ANDROID_HOME`, hoặc cài tại `~/Library/Android/sdk` / `~/Android/Sdk`).
@@ -17,6 +17,16 @@ Tài liệu này hướng dẫn từng bước từ lúc khởi tạo một dự
 ---
 
 ## Bước 1: Tạo dự án & dựng màn hình đầu tiên
+
+Cài lệnh `saola` một lần cho mỗi máy (kèm luôn trình biên dịch), rồi tạo ứng dụng:
+
+```sh
+cargo install saola-compiler
+saola new my-app
+cd my-app
+```
+
+`saola new` chạy các bước dưới đây. Muốn tự làm, hoặc thêm vào ứng dụng đã có:
 
 ```sh
 laravel new my-app --rust
@@ -32,10 +42,10 @@ Thêm provider trần vào `src/app.rs`, ngay sau `Application::configure()`:
 })
 ```
 
-Rồi để `saola:install` làm phần còn lại:
+Rồi để `saola install` làm phần còn lại:
 
 ```sh
-cargo run -- saola:install
+saola install
 ```
 
 Lệnh này tạo `src/saola.rs` (các context `web`, `app`, `mobile`, `api` và route `/`), một màn hình `.sao` và `app.css` cho mỗi context, tệp vỏ `resources/views/_system/app.html`, rồi bỏ route chào mừng của skeleton trên `/`. Cho phần chạy trong trình duyệt, lệnh tạo entry Vite `resources/js/web.ts` và `vite.saola.ts` (các tên import như `@web/…`), rồi thêm cả hai vào `vite.config.ts` của skeleton; nếu bạn đã sửa tệp đó, lệnh in ra phần cần thêm. Nó không ghi đè tệp đã có. Layout gốc (`layouts/*`) và trang độc lập (`modules/*` không có `@extends`) tự động được bọc trong tệp vỏ khi biên dịch SSR.
@@ -49,8 +59,8 @@ Phiên đăng nhập của skeleton nằm trong database: bật Postgres, đặt
 Không cần tự viết tay file JSON — chọn preset phù hợp rồi tinh chỉnh nếu muốn:
 
 ```sh
-# Các preset hỗ trợ: default | unified | split-mobile | per-platform | multi-app
-cargo run -- saola:config:init \
+# Các preset hỗ trợ: default | native | unified | split-mobile | per-platform | multi-app
+saola config:init \
   --preset split-mobile \
   --name "My App" \
   --id com.example.myapp \
@@ -61,15 +71,15 @@ Chỉnh engine riêng cho từng nền tảng (mặc định cả `desktop` và 
 
 ```sh
 # Đổi iOS sang SwiftUI và Android sang Jetpack Compose dùng context `mobile`
-cargo run -- saola:app:target main ios --context mobile --engine swiftui
-cargo run -- saola:app:target main android --context mobile --engine compose
+saola app:target main ios --context mobile --engine swiftui
+saola app:target main android --context mobile --engine compose
 
 # (Tuỳ chọn) Thêm context mới hoặc tách app admin riêng:
-cargo run -- saola:context:add admin --mode standalone --mkdir
-cargo run -- saola:app:add admin --title "My Admin" --id com.example.admin --context admin --guard admin
+saola context:add admin --mode standalone --mkdir
+saola app:add admin --title "My Admin" --id com.example.admin --context admin --guard admin
 
 # Luôn kiểm tra lại bảng ánh xạ đã phân giải:
-cargo run -- saola:config:show
+saola config:show
 ```
 
 *(Lưu ý: `id` dạng `com.example.myapp` là cố định sau khi đã phát hành — nơi lưu Bearer token và mã định danh trên store phụ thuộc vào nó.)*
@@ -85,7 +95,7 @@ Mọi context dưới `resources/saola/{context}/` tuân theo cùng một quy ư
   resources/saola/{context}/
     app/                  # Helper, store, service của client
     assets/
-      css/app.css         # Tự động được sao-dist và rust-saoc nạp
+      css/app.css         # Tự động được saola dist và rust-saoc nạp
     views/
       components/
       layouts/
@@ -113,17 +123,17 @@ Không bao giờ đặt file `.css` trơ trọi ngay dưới `resources/saola/{c
 
 ```sh
 # 1. Cài công cụ Web và Desktop Tauri (truyền `electron` thay cho `native` nếu dùng Electron)
-cargo run -- saola:add web native
+saola add web native
 
 # 2. Tự tạo các file cấu hình nền tảng còn thiếu (`Info.plist`, `Info.macos.plist`,
 #    `SaolaNativeApp.swift`, Gradle, `AndroidManifest.xml`, `SaolaNativeActivity.kt`,
 #    `local.properties`, thư mục context...)
-cargo run -- saola:platform:init
+saola platform:init
 ```
 
 ### Ranh giới quyền chỉnh sửa (File của bạn vs Code sinh tự động)
 
-- **File do bạn quản lý (lệnh `saola:platform:init` và `saola:build` KHÔNG BAO GIỜ ghi đè khi đã tồn tại trừ khi có `--force`)**:
+- **File do bạn quản lý (lệnh `saola platform:init` và `saola build` KHÔNG BAO GIỜ ghi đè khi đã tồn tại trừ khi có `--force`)**:
   - `platforms/apple/` (Xcode project, `*.xcconfig`, `Info.plist`, `SaolaNativeApp.swift`)
   - `platforms/android/settings.gradle.kts`, `build.gradle.kts`, `app/build.gradle.kts`, `AndroidManifest.xml`, `SaolaNativeActivity.kt`, `local.properties`
   - `platforms/tauri/src-tauri/` (`tauri.conf.json`, `icons/`, `Cargo.toml`, `src/`)
@@ -152,7 +162,7 @@ cargo run -- saola:platform:init
 2. **Tách rõ trách nhiệm từng màn hình**:
    - Đặt đăng nhập/đăng ký riêng ở `views/modules/auth/index.sao`, màn hình nghiệp vụ ở `views/modules/todos/index.sao`, chuyển màn hình qua `App.Router.go(...)`, `App.Router.replace(...)`, `App.Router.back()`.
 3. **Không viết cứng URL nội bộ trong `.sao`**:
-   - Luôn dùng `App.Router.href('<tên route>')` hoặc `href('<tên route>')`. `sao-dist` sẽ từ chối build nếu còn đường dẫn viết cứng chưa gắn marker `sao-allow-url`.
+   - Luôn dùng `App.Router.href('<tên route>')` hoặc `href('<tên route>')`. `saola dist` sẽ từ chối build nếu còn đường dẫn viết cứng chưa gắn marker `sao-allow-url`.
 4. **Dùng cú pháp dùng chung nếu muốn chia sẻ view giữa Web và Native**:
    - Sử dụng `@useAuth`, `@state(...)`, `@bind(...)`, `@if`, `#foreach`, `App.API.getHttpService()`, `App.Auth`, `App.Router`.
 
@@ -165,16 +175,16 @@ cargo run -- saola:platform:init
 npm run dev
 
 # 2. Chạy Desktop Tauri chế độ dev (hot reload)
-cargo run -- saola:build desktop --codegen-only
+saola build desktop --codegen-only
 (cd platforms/tauri && npx tauri dev)
 
 # 3. Build nhanh bản Native cho Simulator / Emulator (bỏ bước nén .dmg để nhanh hơn)
-cargo run -- saola:build ios --no-installer
-cargo run -- saola:build ios --platform macos --no-installer
-cargo run -- saola:build android
+saola build ios --no-installer
+saola build ios --platform macos --no-installer
+saola build android
 ```
 
-`npm run dev` biên dịch tệp `.sao` khi bạn lưu (`npm run build:sao` làm một lần): template vào `resources/views/<context>`, module client vào `resources/js/saola/<context>`. Commit cả hai. Sau đó Vite tự nạp lại trang. Cho production, `cargo run -- saola:build web` biên dịch view rồi chạy `npm run build`, ghi ra `public/build`.
+`npm run dev` biên dịch tệp `.sao` khi bạn lưu (`npm run build:sao` làm một lần): template vào `resources/views/<context>`, module client vào `resources/js/saola/<context>`. Commit cả hai. Sau đó Vite tự nạp lại trang. Cho production, `saola build web` biên dịch view rồi chạy `npm run build`, ghi ra `public/build`.
 
 ---
 
@@ -182,7 +192,7 @@ cargo run -- saola:build android
 
 ### Build trực tiếp trên máy cá nhân
 
-Điền địa chỉ server vào `.env.production` (do `saola:config:init` và `saola:platform:init` tạo sẵn). Bản build có `--release` đọc tệp này cho mọi đích; build không có `--release` vẫn dùng địa chỉ local. Giá trị đặt trong shell hoặc CI được ưu tiên. Tệp này chỉ chứa cấu hình công khai: không để khóa bí mật ở đây, và commit tệp nếu CI build bản phát hành. Bản release còn trỏ `localhost` sẽ bị dừng.
+Điền địa chỉ server vào `.env.production` (do `saola config:init` và `saola platform:init` tạo sẵn). Bản build có `--release` đọc tệp này cho mọi đích; build không có `--release` vẫn dùng địa chỉ local. Giá trị đặt trong shell hoặc CI được ưu tiên. Tệp này chỉ chứa cấu hình công khai: không để khóa bí mật ở đây, và commit tệp nếu CI build bản phát hành. Bản release còn trỏ `localhost` sẽ bị dừng.
 
 ```dotenv
 # .env.production
@@ -191,24 +201,24 @@ SAOLA_DIST_API_URL=https://api.example.com
 
 ```sh
 # Build mọi target đang bật tương thích với OS hiện tại
-cargo run -- saola:build all --release
+saola build all --release
 
 # Hoặc build riêng từng nền tảng:
-cargo run -- saola:build desktop --release                 # -> build/desktop/ (.dmg/.app, .msi/.exe, .deb/.AppImage/.rpm)
-cargo run -- saola:build ios --platform macos --release    # -> build/macos/<App>.app + <App>.dmg
-cargo run -- saola:build android --release                 # -> build/android/<App>.apk
-cargo run -- saola:build ios --device --release            # -> build/ios/<App>.ipa (cần team id để có .ipa đã ký)
+saola build desktop --release                 # -> build/desktop/ (.dmg/.app, .msi/.exe, .deb/.AppImage/.rpm)
+saola build ios --platform macos --release    # -> build/macos/<App>.app + <App>.dmg
+saola build android --release                 # -> build/android/<App>.apk
+saola build ios --device --release            # -> build/ios/<App>.ipa (cần team id để có .ipa đã ký)
 ```
 
 ### Tự động hóa build cho cả macOS, Windows và Linux bằng CI
 
 ```sh
-cargo run -- saola:ci:init
+saola ci:init
 git add .github/workflows/saola-release.yml && git commit -m "chore: add release workflow"
 git tag v1.0.0 && git push --tags
 ```
 
-Lệnh `saola:ci:init` tạo sẵn `.github/workflows/saola-release.yml` chạy matrix trên `macos-latest`, `windows-latest` và `ubuntu-latest` để build trọn bộ cài Desktop (Tauri), Android (`.apk`) và macOS SwiftUI (`.dmg`).
+Lệnh `saola ci:init` tạo sẵn `.github/workflows/saola-release.yml` chạy matrix trên `macos-latest`, `windows-latest` và `ubuntu-latest` để build trọn bộ cài Desktop (Tauri), Android (`.apk`) và macOS SwiftUI (`.dmg`).
 
 ### Checklist thủ công trước khi đưa lên Store
 

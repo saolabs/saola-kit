@@ -19,54 +19,58 @@ Bộ công cụ cốt lõi của Saola dành cho **Laravel for Rust** (`laravel-
 Xây dựng Web, Desktop (Tauri/Electron) và Mobile Native (SwiftUI iOS/macOS & Jetpack Compose Android) hoàn toàn bằng các lệnh CLI có sẵn, không cần tự viết tay `sao.config.json`:
 
 ```sh
-# 1. Tạo dự án Laravel for Rust và thêm saola-kit
-laravel new my-app --rust
-cd my-app
-cargo add saola-kit --features page,tokens
-# thêm `providers.add(saola_kit::SaolaServiceProvider::new());` vào src/app.rs, rồi dựng màn hình đầu tiên
-cargo run -- saola:install
+# 0. Một lần cho mỗi máy: lệnh `saola` và trình biên dịch (cần có Laravel CLI)
+cargo install saola-compiler
 
-# 2. Khởi tạo cấu hình đa nền tảng (default | unified | split-mobile | per-platform | multi-app)
-cargo run -- saola:config:init --preset split-mobile \
+# 1. Tạo dự án Laravel for Rust kèm saola-kit và màn hình đầu tiên
+saola new my-app
+cd my-app
+
+# 2. Khởi tạo cấu hình đa nền tảng (default | native | unified | split-mobile | per-platform | multi-app)
+saola config:init --preset split-mobile \
   --name "My App" --id com.example.myapp \
   --api-url '${SAOLA_DIST_API_URL:-http://127.0.0.1:8000}'
 
 # 3. Cài đặt gói web/desktop và tự tạo các file cấu hình nền tảng còn thiếu (không ghi đè file đã sửa)
-cargo run -- saola:add web native
-cargo run -- saola:platform:init
+saola add web native
+saola platform:init
 
 # 4. Build tất cả target tương thích với máy đang chạy (hoặc chỉ định desktop / ios / android / web)
-cargo run -- saola:build all --release
+saola build all --release
 
 # 5. Tạo workflow GitHub Actions build bộ cài cho macOS, Windows, Linux và Android
-cargo run -- saola:ci:init
+saola ci:init
 ```
 
 ## Bảng lệnh CLI
 
+Mọi việc nằm trong một lệnh `saola`, cài bằng `cargo install saola-compiler`. Ngoài các lệnh trong bảng còn có `saola check`, `saola compile` và `saola dist`. Máy không có Node.js thì `cargo run -- saola:<lệnh>` chạy được các lệnh trong bảng; xem [tham chiếu CLI](docs/vi/cli-and-multi-platform.md).
+
 | Lệnh | Mục đích |
 | --- | --- |
-| `saola:agents` | Cài bộ hướng dẫn agent vào `.agents/saola/` và cập nhật `AGENTS.md` |
-| `saola:config:init` | Khởi tạo hoặc đặt lại `sao.config.json` từ preset có sẵn |
-| `saola:context:add` | Thêm/cập nhật context UI (`standalone`, `theme`, `admin-theme`) kèm `--mkdir` |
-| `saola:app:add` | Thêm app phát hành mới (vd `user`, `admin`) với bundle ID và danh sách target riêng |
-| `saola:app:target` | Ghi đè context, engine (`tauri`/`electron`/`swiftui`/`compose`/`ssr`/`spa`) hoặc thư mục cho từng target |
-| `saola:config:show` | In bảng cấu hình đã phân giải (hỗ trợ `--json`) |
-| `saola:add` | Cài thư viện và project vỏ cho `web`, `electron`, `native`, `ios`, `android` |
-| `saola:platform:init` | Tạo các file cấu hình `platforms/*` còn thiếu (`Info.plist`, Gradle, `AndroidManifest.xml`…) mà không ghi đè chỉnh sửa của bạn |
-| `saola:export-dist` | Xuất bảng route và link sang `storage/saola/dist-runtime.json` |
-| `saola:build` | Xuất runtime, biên dịch view và đóng gói bộ cài (`all`, `desktop`, `ios`, `android`, `web`) |
-| `saola:ci:init` | Tạo `.github/workflows/saola-release.yml` build đa hệ điều hành |
+| `saola new <tên>` | Tạo ứng dụng: `laravel new --rust`, saola-kit kèm provider, rồi `saola install` |
+| `saola install` | Dựng context, màn hình đầu tiên của từng context và khung HTML cho ứng dụng mới |
+| `saola agents` | Cài bộ hướng dẫn agent vào `.agents/saola/`, skill vào `.claude/skills/`, và thêm liên kết trong `AGENTS.md` |
+| `saola config:init` | Khởi tạo hoặc đặt lại `sao.config.json` từ preset có sẵn |
+| `saola context:add` | Thêm/cập nhật context UI (`standalone`, `theme`, `admin-theme`) kèm `--mkdir` |
+| `saola app:add` | Thêm app phát hành mới (vd `user`, `admin`) với bundle ID và danh sách target riêng |
+| `saola app:target` | Ghi đè context, engine (`tauri`/`electron`/`swiftui`/`compose`/`ssr`/`spa`) hoặc thư mục cho từng target |
+| `saola config:show` | In bảng cấu hình đã phân giải (`--json`; `--release` để xem địa chỉ máy chủ khi phát hành) |
+| `saola add` | Cài thư viện và project vỏ cho `web`, `electron`, `native`, `ios`, `android` |
+| `saola platform:init` | Tạo các file cấu hình `platforms/*` còn thiếu (`Info.plist`, Gradle, `AndroidManifest.xml`…) mà không ghi đè chỉnh sửa của bạn |
+| `saola export-dist` | Xuất bảng route và link sang `storage/saola/dist-runtime.json` |
+| `saola build` | Xuất runtime, biên dịch view và đóng gói bộ cài (`all`, `desktop`, `ios`, `android`, `web`) |
+| `saola ci:init` | Tạo `.github/workflows/saola-release.yml` build đa hệ điều hành |
 
 ## Cài hướng dẫn cho coding agent
 
 Sau khi thêm `saola-kit` và đăng ký `SaolaServiceProvider`, chạy tại thư mục gốc chứa `Cargo.toml`:
 
 ```sh
-cargo run -- saola:agents
+saola agents
 ```
 
-Lệnh sẽ chép các tài liệu kiến trúc và trình bày đi kèm phiên bản `saola-kit` vào `.agents/saola/` và thêm chỉ dẫn đọc vào `AGENTS.md`. Chạy lại sẽ giữ nguyên các file không thay đổi.
+Lệnh sẽ chép các tài liệu đi kèm phiên bản `saola-kit` vào `.agents/saola/` (kiến trúc, cấu trúc dự án, SaolaScript, app native, URL và đăng nhập, saola-ui…), bảy skill cho Claude Code vào `.claude/skills/`, và thêm chỉ dẫn đọc vào `AGENTS.md`. Chạy lại sẽ giữ nguyên các file không thay đổi.
 
 ## Các feature của Cargo
 

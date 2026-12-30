@@ -4,7 +4,7 @@ Use saola-ui before writing a control by hand: it is the only UI that renders th
 
 ## Find the component
 
-1. Run `cargo run -- saola:build web` once, then read `storage/saola/ui-libraries.json`: the `root` of `saolaui` is the installed library.
+1. Run `saola build web` once, then read `storage/saola/ui-libraries.json`: the `root` of `saolaui` is the installed library.
 2. Read `{root}/COMPONENTS.md` for every component with its props, events and slots. Do not guess a prop name.
 
 | Need | Use |

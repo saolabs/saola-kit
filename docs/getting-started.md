@@ -10,7 +10,7 @@ This guide walks through creating, developing, packaging, and releasing a full m
 
 Install these once on your development machine:
 
-- **Core**: Rust toolchain (`rustup`), Node.js 20+, `laravel-cli` (`cargo install laravel-cli`), and `saola-compiler` (`cargo install saola-compiler` for `rust-saoc`).
+- **Core**: Rust toolchain (`rustup`), Node.js 20+, the Laravel CLI (`curl -fsSL https://laravel.com/install.sh | sh`), and `saola-compiler` (`cargo install saola-compiler` for `saola` and `rust-saoc`).
 - **Desktop (Tauri)**: platform WebView prerequisites (Xcode Command Line Tools on macOS; WebKitGTK + build-essential on Linux; WebView2 + MSVC Build Tools on Windows).
 - **Apple Native (iOS & macOS SwiftUI)**: macOS with Xcode installed.
 - **Android Native (Jetpack Compose)**: JDK 21 and Android SDK (`ANDROID_HOME` set, or installed in `~/Library/Android/sdk` / `~/Android/Sdk`).
@@ -19,6 +19,16 @@ Install these once on your development machine:
 ---
 
 ## Step 1: Create the Application & Its First Screen
+
+Install the `saola` command once per machine (the compiler comes with it), then create the application:
+
+```sh
+cargo install saola-compiler
+saola new my-app
+cd my-app
+```
+
+`saola new` runs the steps below. To do them by hand, or in an application that exists already:
 
 ```sh
 laravel new my-app --rust
@@ -34,10 +44,10 @@ Add a bare provider to `src/app.rs`, right after `Application::configure()`:
 })
 ```
 
-Then let `saola:install` do the rest:
+Then `saola install` does the rest:
 
 ```sh
-cargo run -- saola:install
+saola install
 ```
 
 It writes `src/saola.rs` (the `web`, `app`, `mobile` and `api` contexts and the `/` route), one `.sao` screen and an `app.css` per context, the HTML shell `resources/views/_system/app.html`, and removes the skeleton's welcome route on `/`. For the pages in the browser it writes the Vite entry `resources/js/web.ts` and `vite.saola.ts` (import names such as `@web/…`), and adds both to the skeleton's `vite.config.ts`; if you changed that file, it prints what to add. Existing files are never overwritten. Web root layouts (`layouts/*`) and standalone pages (`modules/*` without `@extends`) are wrapped inside `resources/views/_system/app.html` automatically during SSR compilation.
@@ -51,8 +61,8 @@ The skeleton keeps sessions in the database: start Postgres, set `DATABASE_URL` 
 Generate `sao.config.json` with a preset rather than writing JSON by hand:
 
 ```sh
-# Presets: default | unified | split-mobile | per-platform | multi-app
-cargo run -- saola:config:init \
+# Presets: default | native | unified | split-mobile | per-platform | multi-app
+saola config:init \
   --preset split-mobile \
   --name "My App" \
   --id com.example.myapp \
@@ -63,15 +73,15 @@ Adjust individual targets if needed (by default both `desktop` and `mobile` use 
 
 ```sh
 # Switch iOS and Android to SwiftUI and Jetpack Compose using the `mobile` context
-cargo run -- saola:app:target main ios --context mobile --engine swiftui
-cargo run -- saola:app:target main android --context mobile --engine compose
+saola app:target main ios --context mobile --engine swiftui
+saola app:target main android --context mobile --engine compose
 
 # Optional: add an extra context or a separate deliverable app (e.g. admin)
-cargo run -- saola:context:add admin --mode standalone --mkdir
-cargo run -- saola:app:add admin --title "My Admin" --id com.example.admin --context admin --guard admin
+saola context:add admin --mode standalone --mkdir
+saola app:add admin --title "My Admin" --id com.example.admin --context admin --guard admin
 
 # Always verify the resolved target table
-cargo run -- saola:config:show
+saola config:show
 ```
 
 *(Treat `id` such as `com.example.myapp` as permanent once shipped to app stores or browsers — Bearer token storage and OS app IDs depend on it.)*
@@ -87,7 +97,7 @@ Every context under `resources/saola/{context}/` follows one canonical layout (s
   resources/saola/{context}/
     app/                  # Client helpers, stores, services
     assets/
-      css/app.css         # Auto-discovered by sao-dist and rust-saoc
+      css/app.css         # Auto-discovered by saola dist and rust-saoc
     views/
       components/
       layouts/
@@ -107,7 +117,7 @@ Every context under `resources/saola/{context}/` follows one canonical layout (s
   ```
 - **Admin-managed theme (`admin-theme`)** — when admins install or switch themes at runtime via `theme.manifest.json`.
 
-Never place loose `.css` files directly under `resources/saola/{context}/` or `themes/{theme}/`; always keep stylesheets inside `assets/css/` so `sao-dist` and `rust-saoc native-build` discover them with zero manual path overrides.
+Never place loose `.css` files directly under `resources/saola/{context}/` or `themes/{theme}/`; always keep stylesheets inside `assets/css/` so `saola dist` and `rust-saoc native-build` discover them with zero manual path overrides.
 
 ---
 
@@ -115,16 +125,16 @@ Never place loose `.css` files directly under `resources/saola/{context}/` or `t
 
 ```sh
 # 1. Install npm packages and Tauri/Web shells (use `electron` instead of `native` for Electron desktop)
-cargo run -- saola:add web native
+saola add web native
 
 # 2. Scaffold missing platform projects (`Info.plist`, `Info.macos.plist`, `SaolaNativeApp.swift`,
 #    Gradle build files, `AndroidManifest.xml`, `SaolaNativeActivity.kt`, context dirs)
-cargo run -- saola:platform:init
+saola platform:init
 ```
 
 ### User-Owned vs Compiler-Generated Files
 
-- **Safe to customize (never overwritten by `saola:platform:init` or `saola:build`)**:
+- **Safe to customize (never overwritten by `saola platform:init` or `saola build`)**:
   - `sao.config.json` (except `tauri.conf.json` metadata synced only when `--force` / initial setup)
   - `platforms/apple/` (Xcode project, `*.xcconfig`, `Info.plist`, `SaolaNativeApp.swift`)
   - `platforms/android/settings.gradle.kts`, `platforms/android/build.gradle.kts`, `platforms/android/app/build.gradle.kts`, `AndroidManifest.xml`, `SaolaNativeActivity.kt`, `local.properties`
@@ -154,7 +164,7 @@ cargo run -- saola:platform:init
 2. **Keep screens single-responsibility**:
    - Split login/registration (`views/modules/auth/index.sao`) from application screens (`views/modules/todos/index.sao`), switching via `App.Router.go(...)`, `App.Router.replace(...)`, and `App.Router.back()`.
 3. **Never hardcode internal URLs in `.sao`**:
-   - Always resolve URLs through `App.Router.href('api.todos.index')`, `App.Router.href('web.auth.index')`, or `href('route.name')`. `sao-dist` rejects hardcoded `/...` or `'/api/...'` paths unless annotated with `sao-allow-url`.
+   - Always resolve URLs through `App.Router.href('api.todos.index')`, `App.Router.href('web.auth.index')`, or `href('route.name')`. `saola dist` rejects hardcoded `/...` or `'/api/...'` paths unless annotated with `sao-allow-url`.
 4. **Use portable directives when sharing views across Web and Native**:
    - Prefer `@useAuth`, `@state(...)`, `@bind(...)`, `@if`, `#foreach`, `App.API.getHttpService()`, `App.Auth`, and `App.Router`.
 
@@ -167,16 +177,16 @@ cargo run -- saola:platform:init
 npm run dev
 
 # 2. Run Desktop Tauri with hot reload
-cargo run -- saola:build desktop --codegen-only
+saola build desktop --codegen-only
 (cd platforms/tauri && npx tauri dev)
 
 # 3. Build Native apps quickly for local Simulator / Emulator testing
-cargo run -- saola:build ios --no-installer
-cargo run -- saola:build ios --platform macos --no-installer
-cargo run -- saola:build android
+saola build ios --no-installer
+saola build ios --platform macos --no-installer
+saola build android
 ```
 
-`npm run dev` compiles a `.sao` file when you save it (`npm run build:sao` does it once): templates go to `resources/views/<context>`, client modules to `resources/js/saola/<context>`. Commit both. Vite then reloads the page. For production, `cargo run -- saola:build web` compiles the views and runs `npm run build`, which writes `public/build`.
+`npm run dev` compiles a `.sao` file when you save it (`npm run build:sao` does it once): templates go to `resources/views/<context>`, client modules to `resources/js/saola/<context>`. Commit both. Vite then reloads the page. For production, `saola build web` compiles the views and runs `npm run build`, which writes `public/build`.
 
 ---
 
@@ -184,7 +194,7 @@ cargo run -- saola:build android
 
 ### Local Release Builds
 
-Put the address of your server in `.env.production` (created by `saola:config:init` and `saola:platform:init`). `--release` builds read it for every target; a build without `--release` keeps the local address. A value set in the shell or CI wins. The file is public configuration: keep secrets out of it, and commit it if CI builds your releases. A release that would call `localhost` stops.
+Put the address of your server in `.env.production` (created by `saola config:init` and `saola platform:init`). `--release` builds read it for every target; a build without `--release` keeps the local address. A value set in the shell or CI wins. The file is public configuration: keep secrets out of it, and commit it if CI builds your releases. A release that would call `localhost` stops.
 
 ```dotenv
 # .env.production
@@ -193,24 +203,24 @@ SAOLA_DIST_API_URL=https://api.example.com
 
 ```sh
 # Build every enabled target compatible with the current host OS
-cargo run -- saola:build all --release
+saola build all --release
 
 # Or build targets individually:
-cargo run -- saola:build desktop --release                 # -> build/desktop/ (.dmg/.app, .msi/.exe, .deb/.AppImage/.rpm)
-cargo run -- saola:build ios --platform macos --release    # -> build/macos/<App>.app + <App>.dmg
-cargo run -- saola:build android --release                 # -> build/android/<App>.apk
-cargo run -- saola:build ios --device --release            # -> build/ios/<App>.ipa (a team id is needed for a signed .ipa)
+saola build desktop --release                 # -> build/desktop/ (.dmg/.app, .msi/.exe, .deb/.AppImage/.rpm)
+saola build ios --platform macos --release    # -> build/macos/<App>.app + <App>.dmg
+saola build android --release                 # -> build/android/<App>.apk
+saola build ios --device --release            # -> build/ios/<App>.ipa (a team id is needed for a signed .ipa)
 ```
 
 ### Automated Builds for macOS, Windows, and Linux
 
 ```sh
-cargo run -- saola:ci:init
+saola ci:init
 git add .github/workflows/saola-release.yml && git commit -m "chore: add release workflow"
 git tag v1.0.0 && git push --tags
 ```
 
-`saola:ci:init` scaffolds `.github/workflows/saola-release.yml` (create-if-missing) with jobs across `macos-latest`, `windows-latest`, and `ubuntu-latest` to produce Tauri desktop installers (`.dmg`, `.msi`, `*-setup.exe`, `.deb`, `.AppImage`, `.rpm`), Android `.apk`, and macOS SwiftUI `.dmg`.
+`saola ci:init` scaffolds `.github/workflows/saola-release.yml` (create-if-missing) with jobs across `macos-latest`, `windows-latest`, and `ubuntu-latest` to produce Tauri desktop installers (`.dmg`, `.msi`, `*-setup.exe`, `.deb`, `.AppImage`, `.rpm`), Android `.apk`, and macOS SwiftUI `.dmg`.
 
 ### Store Submission Checklist (Manual Steps)
 

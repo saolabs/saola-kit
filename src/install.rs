@@ -31,9 +31,10 @@ async fn install_app(console: &mut Console) -> laravel::Result<()> {
         console.line(line);
     }
     console.line("Next:");
-    console.line("  cargo run -- saola:config:init --preset split-mobile --name \"My App\" --id com.example.app");
-    console.line("  cargo run -- saola:add web native && cargo run -- saola:platform:init");
+    console.line("  saola config:init --preset split-mobile --name \"My App\" --id com.example.app");
+    console.line("  saola add web native && saola platform:init");
     console.line("  npm run dev");
+    console.line("`saola` comes with `cargo install saola-compiler`; without it, `cargo run -- saola:<command>` does the same.");
     console.line("Sessions live in the database (the skeleton uses Postgres): start it, set DB_* in .env if needed, then `cargo run -- migrate`.");
     Ok(())
 }

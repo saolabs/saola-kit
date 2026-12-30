@@ -19,54 +19,58 @@ Core Saola toolkit for **Laravel for Rust** (`laravel-rust`), providing Saola co
 Build Web, Desktop (Tauri/Electron), and Native Mobile (SwiftUI iOS/macOS & Jetpack Compose Android) using CLI commands alone — no manual `sao.config.json` authoring required:
 
 ```sh
-# 1. Create a Laravel for Rust project and add saola-kit
-laravel new my-app --rust
-cd my-app
-cargo add saola-kit --features page,tokens
-# add `providers.add(saola_kit::SaolaServiceProvider::new());` in src/app.rs, then scaffold the first screen
-cargo run -- saola:install
+# 0. Once per machine: the `saola` command and the compiler (needs the Laravel CLI)
+cargo install saola-compiler
 
-# 2. Initialize multi-platform config (default | unified | split-mobile | per-platform | multi-app)
-cargo run -- saola:config:init --preset split-mobile \
+# 1. Create a Laravel for Rust project with saola-kit and a first screen
+saola new my-app
+cd my-app
+
+# 2. Initialize multi-platform config (default | native | unified | split-mobile | per-platform | multi-app)
+saola config:init --preset split-mobile \
   --name "My App" --id com.example.myapp \
   --api-url '${SAOLA_DIST_API_URL:-http://127.0.0.1:8000}'
 
 # 3. Install web/desktop packages and scaffold missing platform configs (non-destructive)
-cargo run -- saola:add web native
-cargo run -- saola:platform:init
+saola add web native
+saola platform:init
 
 # 4. Build every configured target compatible with the current OS (or pass desktop / ios / android / web)
-cargo run -- saola:build all --release
+saola build all --release
 
 # 5. Generate cross-OS GitHub Actions release workflow (macOS, Windows, Linux, Android)
-cargo run -- saola:ci:init
+saola ci:init
 ```
 
 ## CLI Commands
 
+Everything is under one command, `saola`, from `cargo install saola-compiler`. Besides the commands below it has `saola check`, `saola compile` and `saola dist`. Without Node.js, `cargo run -- saola:<command>` runs the commands of this table; see the [CLI reference](docs/cli-and-multi-platform.md).
+
 | Command | Purpose |
 | --- | --- |
-| `saola:agents` | Install coding-agent guides under `.agents/saola/` and update `AGENTS.md` |
-| `saola:config:init` | Initialize or reset `sao.config.json` from a preset topology |
-| `saola:context:add` | Add/update a UI context (`standalone`, `theme`, `admin-theme`) + `--mkdir` |
-| `saola:app:add` | Add a deliverable app (e.g. `user`, `admin`) with its own bundle ID and targets |
-| `saola:app:target` | Override context, engine (`tauri`/`electron`/`swiftui`/`compose`/`native`/`ssr`/`spa`), or paths per target |
-| `saola:config:show` | Print resolved target table (`--json` supported) |
-| `saola:add` | Install libraries and platform shells for `web`, `electron`, `native`, `ios`, `android` |
-| `saola:platform:init` | Create missing `platforms/*` configs (`Info.plist`, Gradle, `AndroidManifest.xml`, etc.) without overwriting edits |
-| `saola:export-dist` | Export compiled routes and links to `storage/saola/dist-runtime.json` |
-| `saola:build` | Export runtime, compile views, and package bundles/installers (`all`, `desktop`, `ios`, `android`, `web`) |
-| `saola:ci:init` | Generate `.github/workflows/saola-release.yml` for macOS, Windows, and Linux |
+| `saola new <name>` | Create an application: `laravel new --rust`, saola-kit and its provider, then `saola install` |
+| `saola install` | Write the contexts, a first screen per context and the HTML shell of a new application |
+| `saola agents` | Install coding-agent guides in `.agents/saola/`, skills in `.claude/skills/`, and link them from `AGENTS.md` |
+| `saola config:init` | Initialize or reset `sao.config.json` from a preset topology |
+| `saola context:add` | Add/update a UI context (`standalone`, `theme`, `admin-theme`) + `--mkdir` |
+| `saola app:add` | Add a deliverable app (e.g. `user`, `admin`) with its own bundle ID and targets |
+| `saola app:target` | Override context, engine (`tauri`/`electron`/`swiftui`/`compose`/`native`/`ssr`/`spa`), or paths per target |
+| `saola config:show` | Print resolved target table (`--json`; `--release` for the server addresses of a release) |
+| `saola add` | Install libraries and platform shells for `web`, `electron`, `native`, `ios`, `android` |
+| `saola platform:init` | Create missing `platforms/*` configs (`Info.plist`, Gradle, `AndroidManifest.xml`, etc.) without overwriting edits |
+| `saola export-dist` | Export compiled routes and links to `storage/saola/dist-runtime.json` |
+| `saola build` | Export runtime, compile views, and package bundles/installers (`all`, `desktop`, `ios`, `android`, `web`) |
+| `saola ci:init` | Generate `.github/workflows/saola-release.yml` for macOS, Windows, and Linux |
 
 ## Install the project guides
 
 After adding this crate and registering `SaolaServiceProvider` as shown under Setup, run this command from the application directory containing its Cargo.toml:
 
 ```sh
-cargo run -- saola:agents
+saola agents
 ```
 
-The application copies the architecture, presentation and feature delivery guides bundled with its resolved saola-kit version into `.agents/saola/`. It appends a reading instruction to the project’s `AGENTS.md`, creating the file if needed. Commit both so new contributors and coding agents have the same references. Running the command again leaves identical guides alone. On upgrades, move any differing guide aside, rerun, and compare your copy with the installed version. Keep application-specific decisions in the project’s own documentation.
+The application copies the guides bundled with its resolved saola-kit version into `.agents/saola/` (architecture, project layout, SaolaScript, native apps, URLs and authentication, saola-ui…) and seven skills for Claude Code into `.claude/skills/`. It appends a reading instruction to the project’s `AGENTS.md`, creating the file if needed. Commit both so new contributors and coding agents have the same references. Running the command again leaves identical guides alone. On upgrades, move any differing guide aside, rerun, and compare your copy with the installed version. Keep application-specific decisions in the project’s own documentation.
 
 ## Features
 

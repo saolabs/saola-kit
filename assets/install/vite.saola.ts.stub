@@ -14,7 +14,7 @@ function libraries(): Record<string, { root: string }> {
     const file = path.join(root, 'storage/saola/ui-libraries.json');
     const written = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
     if (written < fs.statSync(path.join(root, 'Cargo.toml')).mtimeMs) {
-        spawnSync('npx --no-install saola compile', { cwd: root, shell: true, stdio: 'inherit' });
+        spawnSync('saola compile', { cwd: root, shell: true, stdio: 'inherit' });
     }
     return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 }

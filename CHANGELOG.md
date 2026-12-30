@@ -1,7 +1,10 @@
 # Changelog
 
 ## Unreleased
+- (cli) The `saola` command is a native program from `cargo install saola-compiler` (0.0.23), no longer part of the npm package `@saolabs/builder`. It works from any folder of a project, and `saola new <name>` creates an app with saola-kit registered and installed. `saola:add web` installs it, and `saola:build` and the `vite.saola.ts` of new projects no longer ask npm for it.
 - (agents) `delivery.md` has a new section, "Work in batches": write a whole feature or all the fixes first, then build and test once, and name the test file (`cargo test --test <file>`) instead of filtering with `cargo test <name>`.
+- (cli) Messages, hints and guides name every command as `saola <command>` (`saola dist`, `saola add web native`), no longer `npx sao-dist` or `cargo run -- saola:add`. Nothing else changes: `cargo run -- saola:<command>` and the `sao-*` names still work.
+- (agents) The guides and skills use the `saola` command, and `README.md` lists its commands. `native.md` is measured again with compiler 0.0.21: Compose takes the same scripts as SwiftUI. New: sign-in with Google in an app, links from an app to the website, short names `href`, `go`, `text`, `trans`. A project gets them by moving its `.agents/saola` and `.claude/skills/saola-*` aside and running `saola agents`.
 
 ## 0.9.1 - 2026-12-29
 - (add) New Tauri apps open links to other sites, and sign-in with Google, in the person's browser: `saola:add native` installs `saola-tauri` 0.2, starts `lib.rs` from `saola_tauri::browser(...)`, and registers the app's URL scheme (`plugins.deep-link` in `tauri.conf.json`). Existing apps: see the `saola-tauri` README.

@@ -37,7 +37,7 @@ async fn install_agents(console: &mut Console) -> laravel::Result<()> {
 fn install(root: &Path) -> io::Result<()> {
     if !root.join("Cargo.toml").is_file() {
         return Err(io::Error::other(
-            "Run saola:agents in the application directory containing Cargo.toml",
+            "Run `saola agents` in the application directory containing Cargo.toml",
         ));
     }
     for &(name, body) in FILES {

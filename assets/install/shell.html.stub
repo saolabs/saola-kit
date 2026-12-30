@@ -7,7 +7,7 @@
   <title>{% block section__meta_title %}{{ saola_title | default("App", true) }}{% endblock %}</title>
   {%- if saola_context == "web" %}
   {{ vite(["resources/saola/web/assets/css/app.css", "resources/js/web.ts"]) }}
-  {%- else %}{# built by `npx sao-web <context>` -#}
+  {%- else %}{# built by `saola build web` -#}
   <link rel="stylesheet" href="/saola/{{ saola_context }}/{{ saola_context }}.css">
   <script type="module" src="/saola/{{ saola_context }}/{{ saola_context }}.js"></script>
   {%- endif %}

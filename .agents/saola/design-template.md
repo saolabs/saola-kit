@@ -20,7 +20,7 @@ What it is, for whom, the outcome that means it worked, expected size.
 |---|---|---|
 
 ## 3. Delivery and libraries
-Targets (web SSR, static SPA, Electron, Tauri desktop/mobile, SwiftUI/Compose; where each lives per [project-layout.md](project-layout.md)) and the CLI commands to scaffold & install them (`cargo run -- saola:config:init`, `saola:app:add`, `saola:add …`, saola-kit features, database).
+Targets (web SSR, static SPA, Electron, Tauri desktop/mobile, SwiftUI/Compose; where each lives per [project-layout.md](project-layout.md)) and the CLI commands to scaffold & install them (`saola config:init`, `saola app:add`, `saola add …`, saola-kit features, database).
 
 | App | Bundle identifier | Web context (mode) | Desktop context & engine | Mobile context & engine | Guard |
 |---|---|---|---|---|---|

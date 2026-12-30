@@ -1015,7 +1015,7 @@ pub fn scaffold_target(
                 report.existing.push(conf_rel);
             } else {
                 report.notes.push(format!(
-                    "Tauri project missing `{conf_rel}`; run `cargo run -- saola:add native` (or `npx tauri init` in `{plat}`) to initialize Tauri."
+                    "Tauri project missing `{conf_rel}`; run `saola add native` (or `npx tauri init` in `{plat}`) to initialize Tauri."
                 ));
             }
         }
@@ -1123,9 +1123,11 @@ fn bundles_with_vite(root: &Path, cfg: &Value, context: &str) -> bool {
 
 /// Runs an `@saolabs/builder` command with the `rust-saoc` found here, so a Rust app needs neither PHP nor SAOLA_COMPILER.
 fn npx_saola(root: &Path, args: &[&str], env: &std::collections::BTreeMap<String, String>, console: &mut Console) -> laravel::Result<()> {
-    console.step(format!("npx {}", args.join(" ")));
+    // called by the name the npm package has (`sao-dist`): `saola` itself is a native program; shown as the `saola` command it is
+    let shown = args.join(" ").replacen("sao-", "saola ", 1);
+    console.step(&shown);
     let mut cmd = Command::new("npx");
-    // `--no-install`: never download; the npm package named `saola` is not ours
+    // `--no-install`: never download
     cmd.current_dir(root).arg("--no-install").args(args).envs(env);
     with_ui_registry(&mut cmd, root);
     if let Some(compiler) = find_compiler(root) {
@@ -1137,7 +1139,7 @@ fn npx_saola(root: &Path, args: &[&str], env: &std::collections::BTreeMap<String
         // the builder would fall back to PATH on its own
         return Err(compiler_missing(root));
     }
-    run_checked(&mut cmd, &format!("npx {}", args[0]))
+    run_checked(&mut cmd, &shown)
 }
 
 /// `SAOLA_UI_LIBS` for a child `rust-saoc` / builder, when this build recorded UI libraries.
@@ -2078,7 +2080,7 @@ async fn saola_build(
                 }
                 // Server-rendered by this app: Jinja templates in resources/views, and what the pages load, in public/build.
                 "ssr" if bundles_with_vite(root, &cfg, &target.context) => {
-                    npx_saola(root, &["saola", "compile"], &Default::default(), console)?;
+                    npx_saola(root, &["sao-compile"], &Default::default(), console)?;
                     console.step("npm run build");
                     run_checked(Command::new("npm").current_dir(root).args(["run", "build"]), "npm run build")?;
                     artifacts.push("public/build".to_owned());

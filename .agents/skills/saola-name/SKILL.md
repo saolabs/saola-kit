@@ -5,4 +5,4 @@ description: Use when the user has an application idea but no name yet, is unsur
 
 Read `.agents/saola/naming.md` and follow it: brief the user, propose a spread of candidates, screen them, check availability with real commands before claiming anything, shortlist three to five with a recommendation, and record the decision (name, slug, app identifier, domain, repository) in the design document. A name is the user's choice; never settle it for them.
 
-If `.agents/saola/` is missing, run `cargo run -- saola:agents` first.
+If `.agents/saola/` is missing, run `saola agents` first.
