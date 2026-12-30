@@ -1714,6 +1714,11 @@ fn native_host(target: &str, os: &str) -> Result<(), String> {
     }
 }
 
+/// `rust-saoc`, which every `saola:build` calls; the cache step before it keeps the installed binary.
+const CI_COMPILER: &str = "      - run: cargo install saola-compiler --locked\n";
+/// The Swift and Kotlin sources of saola-native are not in its crate.
+const CI_NATIVE: &str = "      - uses: actions/checkout@v4\n        with:\n          repository: saolabs/saola-native\n          path: saola-native\n";
+
 /// Render a cross-OS GitHub Actions release workflow (`.github/workflows/saola-release.yml`)
 /// for every configured Tauri, Compose, and SwiftUI target.
 pub fn render_ci_release_workflow(cfg: &Value) -> String {
@@ -1745,8 +1750,8 @@ pub fn render_ci_release_workflow(cfg: &Value) -> String {
             .collect();
         yaml.push_str(&format!(
             r#"  desktop:
-    name: Desktop Installers (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Desktop Installers (${{{{ matrix.os }}}})
+    runs-on: ${{{{ matrix.os }}}}
     strategy:
       fail-fast: false
       matrix:
@@ -1758,7 +1763,7 @@ pub fn render_ci_release_workflow(cfg: &Value) -> String {
           node-version: "22"
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
-      - name: Install Linux Tauri dependencies
+{CI_COMPILER}      - name: Install Linux Tauri dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -1766,7 +1771,7 @@ pub fn render_ci_release_workflow(cfg: &Value) -> String {
       - run: npm ci
 {build_steps}      - uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ runner.os }}
+          name: desktop-${{{{ runner.os }}}}
           path: |
             build/**/desktop/*.dmg
             build/**/desktop/*.msi
@@ -1796,26 +1801,28 @@ pub fn render_ci_release_workflow(cfg: &Value) -> String {
     runs-on: ubuntu-latest
     # Ký release: secrets ANDROID_KEYSTORE_BASE64 (base64 của tệp .jks), ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
     env:
-      SAOLA_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-      SAOLA_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      SAOLA_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      SAOLA_NATIVE_DIR: ${{{{ github.workspace }}}}/saola-native
+      SAOLA_ANDROID_STORE_PASSWORD: ${{{{ secrets.ANDROID_STORE_PASSWORD }}}}
+      SAOLA_ANDROID_KEY_ALIAS: ${{{{ secrets.ANDROID_KEY_ALIAS }}}}
+      SAOLA_ANDROID_KEY_PASSWORD: ${{{{ secrets.ANDROID_KEY_PASSWORD }}}}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+{CI_NATIVE}      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@v3
       - name: Restore the signing keystore
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{{{ secrets.ANDROID_KEYSTORE_BASE64 }}}}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "SAOLA_ANDROID_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           fi
       - uses: dtolnay/rust-toolchain@stable
-{build_steps}      - uses: actions/upload-artifact@v4
+      - uses: swatinem/rust-cache@v2
+{CI_COMPILER}{build_steps}      - uses: actions/upload-artifact@v4
         with:
           name: android-apk
           path: |
@@ -1843,11 +1850,13 @@ pub fn render_ci_release_workflow(cfg: &Value) -> String {
             r#"  macos-native:
     name: macOS SwiftUI DMG
     runs-on: macos-latest
+    env:
+      SAOLA_NATIVE_DIR: ${{{{ github.workspace }}}}/saola-native
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+{CI_NATIVE}      - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
-{build_steps}      - uses: actions/upload-artifact@v4
+{CI_COMPILER}{build_steps}      - uses: actions/upload-artifact@v4
         with:
           name: macos-swiftui-dmg
           path: |
@@ -2558,6 +2567,10 @@ mod tests {
         assert!(yaml.contains("saola:build main:desktop --release"), "{yaml}");
         assert!(yaml.contains("saola:build main:android --release"), "{yaml}");
         assert!(yaml.contains("saola:build main:ios --platform macos --release"), "{yaml}");
+        assert!(yaml.contains("runs-on: ${{ matrix.os }}") && yaml.contains("${{ secrets.ANDROID_KEY_ALIAS }}") && !yaml.contains("${ "), "{yaml}");
+        assert_eq!(yaml.matches("cargo install saola-compiler").count(), 3, "{yaml}");
+        assert_eq!(yaml.matches("repository: saolabs/saola-native").count(), 2, "{yaml}");
+        assert_eq!(yaml.matches("SAOLA_NATIVE_DIR: ${{ github.workspace }}/saola-native").count(), 2, "{yaml}");
 
         let mut report = ScaffoldReport::default();
         write_if_missing(&root, ".github/workflows/saola-release.yml", &yaml, false, false, &mut report).unwrap();
