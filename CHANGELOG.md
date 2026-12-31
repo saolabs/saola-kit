@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- (agents) `ui.md` explains the `colors` prop of `Theme` (saola-ui 0.3.17): the project's own colors for the page, the side column and the rail.
+
 ## 0.9.3 - 2026-12-31
 - (platform) `saola add native`, `saola platform:init` and `saola build` list the keys that sign the iOS and Android apps (`SAOLA_APPLE_TEAM_ID`, `SAOLA_ANDROID_*`) in `.env` and `.env.example`, with how to get them. Only keys a file does not mention are added. A line left empty means unsigned; `saola build` no longer hands it to Gradle as a path.
 - (install) The document template has a `head_assets` block, so the stylesheets and `<style>` of a layout or page are in the first HTML instead of being added by the browser (`saola-compiler` 0.0.24). An existing project adds `{% block head_assets %}{% endblock %}` before `</head>` in `resources/views/_system/app.html`.

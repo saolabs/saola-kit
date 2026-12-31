@@ -24,6 +24,8 @@ Use saola-ui before writing a control by hand: it is the only UI that renders th
 - Events reach the parent with `@name(...)`; the component holds no business state: `<Pagination :page="page" :pages="pages" @change(setPage($event)) />`.
 - Pass text from the language files (`text('web.x.y')`), including labels that have a default such as `previousLabel`.
 - Color and typography come from `Theme` (`seed`, `mode`, `surface`) and `--sui-*` variables; do not hard-code colors over a component.
+- The project's own background colors go in the `colors` prop of `Theme`, the same on web, iOS, macOS and Android: `:colors="{ surface: '#ffffff', sidebar: '#f7f9fc', rail: '#f1f4f9', dark: { sidebar: '#0f172a' } }"`. `surface` is the page, `sidebar` the side column and drawer of `Scaffold`, `rail` the `NavRail`; hex only, and a key left out keeps the default. Write the object in the tag, so that `saola check` reports a misspelled key. Do not change the palette in saola-ui for one project.
+- When several screens use `Theme`, wrap it once in a component of the project (`<Theme seed="…" :colors="{ … }">@children</Theme>`), so the colors have one place. Needs saola-ui 0.3.17 and saola-compiler 0.0.26.
 - A missing capability is added to saola-ui (all four targets), not patched in the project.
 - Not in saola-ui: data tables (write `<table>`, native renders it), file picking and tooltips.
 
