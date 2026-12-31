@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.5 - 2026-12-31
+- (add) Installs `@saolabs/builder` 2.1.
+- (install) Code shared by every context is `resources/saola/_common`, imported as `@common/…`; `@app/…` is the context `app`. New projects get both from `vite.saola.ts` and `resources/js/web.ts`. An existing project keeps its files: rename `_app` to `_common` and change those two files (`@saolabs/builder` 2.1 reads both folder names).
+- (agents) `project-layout.md`, `presentation.md`, `planning.md` and `script.md` name `_common` and `@common`.
+
 ## 0.9.4 - 2026-12-31
 - (agents) `ui.md` explains the `colors` prop of `Theme` (saola-ui 0.3.17): the project's own colors for the page, the side column and the rail.
 
