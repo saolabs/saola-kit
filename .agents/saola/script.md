@@ -9,7 +9,7 @@ saola check                 # syntax errors, web-only APIs and strict types (Typ
 saola check <path...>       # only these files or folders
 ```
 
-`saola` comes with `cargo install saola-compiler`; the type check is the one of the `@saolabs/builder` the project pins. Do not use `npx saola`: that npm package is not Saola's. With no path it lints `resources/saola` and type-checks `resources/saola/app` and `resources/saola/_app`; it prints what it skips. It replaces running `rust-saoc lint` and `sao-check` one after the other.
+`saola` comes with `cargo install saola-compiler`; the type check is the one of the `@saolabs/builder` the project pins. Do not use `npx saola`: that npm package is not Saola's. With no path it lints `resources/saola` and type-checks `resources/saola/app` and `resources/saola/_common`; it prints what it skips. It replaces running `rust-saoc lint` and `sao-check` one after the other.
 
 - Old type errors are listed in `sao-check.baseline.json` and only warn. A new file, or a file with more errors than recorded, fails. Never raise the baseline to get a change through; lower it (`saola check --update-baseline`) after fixing files.
 - `saola check --all` lists the old ones too.

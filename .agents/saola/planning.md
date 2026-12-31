@@ -28,7 +28,7 @@ Create `docs/DESIGN_<slug>_<YYYY-MM-DD>.md` (the slug is the chosen name) from [
 - Ids are uuid everywhere; order by `created_at`. One migration file per domain (`create_<domain>_tables`).
 - Code is organised by domain: `src/modules/<domain>/` with handlers (parse, authorise, respond) over services (invariants, transactions) over models. Expose explicit DTO projections, never models, to clients.
 - Every route outside `api` has a name that carries its context (`web.todos`, `admin.users.edit`). Views link only through `href('<route name>', params)`. Read [urls-and-auth.md](urls-and-auth.md).
-- Context sources follow [presentation.md](presentation.md): `resources/saola/<context>/{app,assets,views}` for direct views, or `themes/<theme>/{app,assets,views,lang}` when themed; shared client code in `resources/saola/_app/`. Never place loose `.css` files outside `assets/`.
+- Context sources follow [presentation.md](presentation.md): `resources/saola/<context>/{app,assets,views}` for direct views, or `themes/<theme>/{app,assets,views,lang}` when themed; client code shared by every context in `resources/saola/_common/`, imported as `@common/…` (`@app/…` is the context `app`). Never place loose `.css` files outside `assets/`.
 - Server-side authority: ownership, permissions and invariants are checked on the server for every mutation; the client check is a convenience.
 
 ## 4. Decide the libraries

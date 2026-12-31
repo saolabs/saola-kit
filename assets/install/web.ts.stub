@@ -16,7 +16,7 @@ const views = Object.fromEntries(
 );
 
 // Optional: providers, services, helpers and middleware of the project, those of every context first.
-const bootstrap = import.meta.glob<SaolaBundle>(['../saola/_app/bootstrap.ts', '../saola/web/app/bootstrap.ts'], {
+const bootstrap = import.meta.glob<SaolaBundle>(['../saola/_common/bootstrap.ts', '../saola/web/app/bootstrap.ts'], {
     eager: true,
     import: 'default',
 });

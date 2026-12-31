@@ -1,6 +1,6 @@
 /**
- * Import names for Vite: `@web/…`, `@app/…` are the folders of resources/saola, `@saolaui/…` is a component library
- * (`cargo add saola-ui`), read from its crate. Written by `saola:install`; this file is yours.
+ * Import names for Vite: `@web/…`, `@app/…` are the contexts in resources/saola, `@common/…` is the code they share
+ * (`_common`), `@saolaui/…` is a component library (`cargo add saola-ui`), read from its crate. Written by `saola:install`; this file is yours.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -29,6 +29,7 @@ export function saola() {
                 resolve: {
                     alias: {
                         '@sao': sources,
+                        '@common': path.join(sources, '_common'),
                         ...Object.fromEntries(contexts.map((name) => [`@${name}`, path.join(sources, name)])),
                         ...Object.fromEntries(
                             installed.map(([name, { root }]) => [`@${name}`, path.join(root, 'sao')]),
