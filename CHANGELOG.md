@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.4 - 2026-12-31
 - (agents) `ui.md` explains the `colors` prop of `Theme` (saola-ui 0.3.17): the project's own colors for the page, the side column and the rail.
 
 ## 0.9.3 - 2026-12-31
