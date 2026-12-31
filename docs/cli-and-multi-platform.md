@@ -169,8 +169,8 @@ It takes no options. A guide or skill you changed stops the command: move it asi
 | --- | --- |
 | `web` (`ssr`) | `public/build/` (Vite) + `resources/views/<context>/` (Jinja templates); without a `resources/js/<context>.ts` entry the bundle is `public/saola/<context>/` |
 | `web` (`spa`) | `build/web/` (SPA bundle) + `platforms/web/generated/` (JS) |
-| `desktop` (`tauri`) | `build/desktop/*.app`, `*.dmg`, `*.msi`, `*-setup.exe`, `*.deb`, `*.AppImage`, `*.rpm` (frontend dist in `build/tauri/<context>/`) |
-| `desktop` (`electron`) | `build/electron/<context>/` (entrypoint `platforms/electron/main.mjs`) |
+| `desktop` (`tauri`) | `build/desktop/*.app`, `*.dmg`, `*.msi`, `*-setup.exe`, `*.deb`, `*.AppImage`, `*.rpm` (frontend dist in `build/tauri/<context>/`, its JS in `platforms/tauri/generated/`) |
+| `desktop` (`electron`) | `build/electron/<context>/` (entrypoint `platforms/electron/main.mjs`, JS in `platforms/electron/generated/`) |
 | `ios` (`swiftui`, simulator) | `build/ios/<ExecName>.app` |
 | `ios` (`swiftui --device`) | `build/ios/<ExecName>.app` and `build/ios/<ExecName>.ipa` |
 | `macos` / `--platform macos` (`swiftui`) | `build/macos/<ExecName>.app` and `build/macos/<ExecName>.dmg` |

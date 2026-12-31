@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- (agents) `native.md` explains platform blocks (saola-compiler 0.0.28, `@saolabs/builder` 2.2): `<ios> … </ios>`, `@only('ios', 'android') … @endonly`, `<script ios setup>`, `<style ios>`. `script.md` names `<script web setup>` for code that uses the DOM. With builder 2.2 the JS of a Tauri or Electron app is in `platforms/tauri/generated` or `platforms/electron/generated`, and no longer overwrites the website's (`project-layout.md`).
+
 ## 0.9.5 - 2026-12-31
 - (add) Installs `@saolabs/builder` 2.1.
 - (install) Code shared by every context is `resources/saola/_common`, imported as `@common/…`; `@app/…` is the context `app`. New projects get both from `vite.saola.ts` and `resources/js/web.ts`. An existing project keeps its files: rename `_app` to `_common` and change those two files (`@saolabs/builder` 2.1 reads both folder names).

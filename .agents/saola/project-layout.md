@@ -27,8 +27,8 @@ my-app/
 ├── resources/js/web.ts  vite.saola.ts   what Vite bundles for the pages of `web`; output in `public/build/`            (works today)
 ├── platforms/              PLATFORM SOURCE, one folder per platform.
 │   ├── web/                generated/ = compiled code of the static builds (`saola dist`)                 (works today)
-│   ├── tauri/              src-tauri/ = Tauri project: desktop + iOS + Android in a WebView   (works today)
-│   ├── electron/           main.mjs = Electron entry point                                     (works today)
+│   ├── tauri/              src-tauri/ = Tauri project: desktop + iOS + Android in a WebView; generated/ JS   (works today)
+│   ├── electron/           main.mjs = Electron entry point; generated/ JS                      (works today)
 │   ├── apple/              Xcode project for iOS and macOS + generated/ Swift                 (works today)
 │   └── android/            Gradle project (wrapper included) + generated/ Kotlin              (works today)
 └── build/                  BUILD OUTPUT: build/web (the dist), .app, .ipa, .apk, installers. Never commit, never edit.
@@ -94,11 +94,11 @@ platforms/tauri/src-tauri/   `saola add native`: Cargo.toml, tauri.conf.json, ca
 platforms/electron/          `saola add electron`: its own npm project (package.json with electron-builder, main.mjs).
 ```
 
-- One Tauri project serves desktop, iOS and Android (WebView), and both `desktop` and `mobile` default to Tauri. By default desktop and mobile share the `app` context (unless configured to reuse `web` or split into `mobile`, `ios`, `android`, etc.). Build the shell dist with `saola dist --app <app>:<target> --mode app` (`saola build` does it for you); Tauri loads `build/tauri/<context>` (or `build/<app>/tauri/<context>` in multi-app projects). It has no `generated/` because it runs a built bundle, not compiled native source.
+- One Tauri project serves desktop, iOS and Android (WebView), and both `desktop` and `mobile` default to Tauri. By default desktop and mobile share the `app` context (unless configured to reuse `web` or split into `mobile`, `ios`, `android`, etc.). Build the shell dist with `saola dist --app <app>:<target> --mode app` (`saola build` does it for you); Tauri loads `build/tauri/<context>` (or `build/<app>/tauri/<context>` in multi-app projects). `platforms/tauri/generated/` (and `platforms/electron/generated/`) holds the JS that bundle is made from: a packaged app keeps the parts of a view written for its operating system ([platform blocks](native.md#platform-blocks)), so it does not share the website's `platforms/web/generated/`.
 - **Multi-app projects (`apps` with 2+ products such as `user` and `admin`)**: each app gets its own `platforms/<app>/<engine|target>/` and `build/<app>/<bucket>/` directories and MUST have a unique bundle identifier (`com.acme.app` vs `com.acme.admin`). See [multi-platform-config.md](multi-platform-config.md).
 - The application identifier is chosen once, in the design, and written to `tauri.conf.json` (`identifier`, which `tauri init` leaves as `com.tauri.dev`): changing it after release signs every user out (see [naming.md](naming.md)). `saola add native` writes the `saola-tauri` setup (keychain, links and sign-in in the browser) in `src/lib.rs`; when that file already has its own, follow what the command prints.
 - True-native apps (SwiftUI, Compose) live in `platforms/apple/` and `platforms/android/`; the compiler writes only `generated/` in them. Open them with Xcode or Android Studio; signing and release: [native.md](native.md).
-- Web: contexts listed in `serverViews` compile to `resources/views` and `resources/js/saola` (see above); everything else goes to `platforms/web/generated/`, set by `paths` in `sao.config.json`.
+- Web: contexts listed in `serverViews` compile to `resources/views` and `resources/js/saola` (see above); a static web build goes to `platforms/web/generated/`, set by `paths` in `sao.config.json`.
 - Hand-written code in a platform folder is limited to platform glue. UI and logic stay in `resources/saola/`.
 - `generated/` is gitignored and never edited. Tool caches (`target/`, Gradle and Xcode build directories) may stay inside the platform folder and are gitignored too; what you run or ship ends up in `build/`.
 

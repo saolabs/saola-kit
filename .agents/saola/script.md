@@ -21,7 +21,7 @@ While `npm run dev` runs, saving a `.sao` file compiles it; the `sao` lines of i
 
 1. **No DOM or browser globals** in shared code: `document`, `window`, `navigator`, `location`, `history`, `localStorage`, `fetch`, `querySelector`, `addEventListener`, `innerHTML`, `classList`, DOM types. This also holds for code that only runs on the web today.
 2. **Declare types** for `@props`, `@state`, `@const`, function parameters and results. What is declared is checked strictly; an untyped parameter is `any`.
-3. **Web-only code** goes in `x.web.ts`. Shared code imports an interface, and each platform provides it (`x.native.ts` for native).
+3. **Web-only code** goes in `<script web setup>` for one view, or in `x.web.ts`: shared code imports an interface, and each platform provides it (`x.native.ts` for native). `<script ios setup>` and `<script setup="ios,android">` are for other platforms ([rules](native.md#platform-blocks)).
 4. **Server calls** go through `App.Http`, URLs through `href()`.
 5. **Short names.** `href()`, `go()`, `text()` and `trans()` are built into every `.sao` script and template; do not import them there. A `.ts` file writes `import { href, go, text, trans } from '@saolabs/client'`. They are `App.Router.href/go` and `App.Helper.text/trans`, which stay valid. A name the view declares wins. In a view they can only be called: `rows.map((r) => text(r.key))`, not `rows.map(text)`. Needs saola-compiler 0.0.22, `@saolabs/client` 1.21.0, `@saolabs/builder` 1.19.0 and saola-native 0.4.14; with older ones, write the long form.
 

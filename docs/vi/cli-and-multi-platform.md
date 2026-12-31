@@ -169,8 +169,8 @@ Lệnh không có tuỳ chọn. Gặp tài liệu hay skill bạn đã sửa th�
 | --- | --- |
 | `web` (`ssr`) | `public/build/` (Vite) + `resources/views/<context>/` (template Jinja); không có entry `resources/js/<context>.ts` thì bundle nằm ở `public/saola/<context>/` |
 | `web` (`spa`) | `build/web/` (gói SPA) + `platforms/web/generated/` (JS) |
-| `desktop` (`tauri`) | `build/desktop/*.app`, `*.dmg`, `*.msi`, `*-setup.exe`, `*.deb`, `*.AppImage`, `*.rpm` (gói frontend tạm trong `build/tauri/<context>/`) |
-| `desktop` (`electron`) | `build/electron/<context>/` (chạy bằng `platforms/electron/main.mjs`) |
+| `desktop` (`tauri`) | `build/desktop/*.app`, `*.dmg`, `*.msi`, `*-setup.exe`, `*.deb`, `*.AppImage`, `*.rpm` (gói frontend tạm trong `build/tauri/<context>/`, JS của nó ở `platforms/tauri/generated/`) |
+| `desktop` (`electron`) | `build/electron/<context>/` (chạy bằng `platforms/electron/main.mjs`, JS ở `platforms/electron/generated/`) |
 | `ios` (`swiftui`, simulator) | `build/ios/<ExecName>.app` |
 | `ios` (`swiftui --device`) | `build/ios/<ExecName>.app` và `build/ios/<ExecName>.ipa` |
 | `macos` / `--platform macos` (`swiftui`) | `build/macos/<ExecName>.app` và `build/macos/<ExecName>.dmg` |
