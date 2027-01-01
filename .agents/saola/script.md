@@ -44,7 +44,7 @@ While `npm run dev` runs, saving a `.sao` file compiles it; the `sao` lines of i
 
 `App.Store.get(key)` takes no default: write `App.Store.get(key) ?? 0`.
 
-Gaps on the web up to `@saolabs/client` 1.21.0, fixed in the release after it (look at the installed version first):
+Gaps on the web up to `@saolabs/client` 1.22.1, fixed in 1.23.0 (look at the installed version first):
 
 - `App.Storage` keeps values in memory, in the same store as `App.Store`: they are gone after a reload. On iOS and Android they last. For a setting that must survive on the web, use `StorageService.instance()` from `@saolabs/client` in the service's `x.ts`, with an `x.native.ts` that calls `App.Storage`. After the upgrade `App.Storage` is that same store: write `App.Storage` and drop the pair.
 - `App.Logger` is undefined, although its type exists. Do not call it in code that runs on the web.
