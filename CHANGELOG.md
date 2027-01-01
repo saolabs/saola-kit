@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- (agents) `urls-and-auth.md`: native iOS and Android apps send the OAuth `state` too (saola-native 0.4.17).
 - (agents) `native.md` explains platform blocks (saola-compiler 0.0.28, `@saolabs/builder` 2.2): `<ios> … </ios>`, `@only('ios', 'android') … @endonly`, `<script ios setup>`, `<style ios>`. `script.md` names `<script web setup>` for code that uses the DOM. With builder 2.2 the JS of a Tauri or Electron app is in `platforms/tauri/generated` or `platforms/electron/generated`, and no longer overwrites the website's (`project-layout.md`).
 
 ## 0.9.5 - 2026-12-31
