@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::config_cmd::{ensure_config_file, ensure_server_views, resolve_target_shorthand, write_json_file};
-use crate::platform::{electron_main_source, electron_package_json, relative_path, scaffold_target, sync_tauri_config};
+use crate::platform::{command_for, electron_main_source, electron_package_json, relative_path, scaffold_target, sync_tauri_config};
 
 
 fn configured_native(cfg: &serde_json::Value) -> Result<Vec<crate::config_cmd::ResolvedTarget>, String> {
@@ -399,7 +399,7 @@ async fn add(
             console.warn(format!("  skipped: {} does not exist yet", step.dir));
             continue;
         }
-        match Command::new(step.program).args(&step.args).current_dir(&dir).status() {
+        match command_for(step.program).args(&step.args).current_dir(&dir).status() {
             Ok(status) if status.success() => {}
             Ok(status) => failed.push(format!("{} ({status})", step.command_line())),
             Err(error) => failed.push(format!("{} ({error})", step.command_line())),

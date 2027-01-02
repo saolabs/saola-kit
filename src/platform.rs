@@ -1128,7 +1128,7 @@ fn npx_saola(root: &Path, args: &[&str], env: &std::collections::BTreeMap<String
     // called by the name the npm package has (`sao-dist`): `saola` itself is a native program; shown as the `saola` command it is
     let shown = args.join(" ").replacen("sao-", "saola ", 1);
     console.step(&shown);
-    let mut cmd = Command::new("npx");
+    let mut cmd = command_for("npx");
     // `--no-install`: never download
     cmd.current_dir(root).arg("--no-install").args(args).envs(env);
     with_ui_registry(&mut cmd, root);
@@ -1150,6 +1150,20 @@ fn with_ui_registry(cmd: &mut Command, root: &Path) {
     if reg.is_file() {
         cmd.env("SAOLA_UI_LIBS", std::path::absolute(&reg).unwrap_or(reg));
     }
+}
+
+/// The file to start for `program`. On Windows npm and npx are `.cmd` files, and `Command` adds only `.exe` to a bare name.
+fn program_file(program: &str, windows: bool) -> &str {
+    match program {
+        "npm" if windows => "npm.cmd",
+        "npx" if windows => "npx.cmd",
+        _ => program,
+    }
+}
+
+/// `Command::new` for a program named as in a shell; always start npm and npx through this.
+pub(crate) fn command_for(program: &str) -> Command {
+    Command::new(program_file(program, cfg!(windows)))
 }
 
 pub(crate) fn run_checked(cmd: &mut Command, label: &str) -> laravel::Result<()> {
@@ -2067,7 +2081,7 @@ async fn saola_build(
                         let pin = serde_json::json!({"build": {"frontendDist": dist}}).to_string();
                         console.step(format!("npx tauri build in {}", target.platform_dir));
                         run_checked(
-                            Command::new("npx").current_dir(&plat_dir).args(["tauri", "build", "--config", &pin]),
+                            command_for("npx").current_dir(&plat_dir).args(["tauri", "build", "--config", &pin]),
                             "npx tauri build",
                         )?;
                         let collected = collect_tauri_bundles(root, &cfg, target)?;
@@ -2086,7 +2100,7 @@ async fn saola_build(
                     let plat_dir = root.join(&target.platform_dir);
                     if release && !codegen_only && plat_dir.join("node_modules").is_dir() {
                         console.step(format!("npm run dist in {}", target.platform_dir));
-                        run_checked(Command::new("npm").current_dir(&plat_dir).args(["run", "dist"]), "npm run dist")?;
+                        run_checked(command_for("npm").current_dir(&plat_dir).args(["run", "dist"]), "npm run dist")?;
                         artifacts.push(app_output_bucket(&cfg, target, "electron"));
                     } else {
                         if release && !codegen_only {
@@ -2099,7 +2113,7 @@ async fn saola_build(
                 "ssr" if bundles_with_vite(root, &cfg, &target.context) => {
                     npx_saola(root, &["sao-compile"], &Default::default(), console)?;
                     console.step("npm run build");
-                    run_checked(Command::new("npm").current_dir(root).args(["run", "build"]), "npm run build")?;
+                    run_checked(command_for("npm").current_dir(root).args(["run", "build"]), "npm run build")?;
                     artifacts.push("public/build".to_owned());
                 }
                 // The same without a Vite entry of its own: assets in public/saola.
@@ -2220,6 +2234,13 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn npm_and_npx_are_cmd_files_on_windows_only() {
+        assert_eq!(["npm", "npx", "cargo"].map(|p| program_file(p, true)), ["npm.cmd", "npx.cmd", "cargo"]);
+        assert_eq!(["npm", "npx", "cargo"].map(|p| program_file(p, false)), ["npm", "npx", "cargo"]);
+        assert_eq!(command_for("npx").get_program(), if cfg!(windows) { "npx.cmd" } else { "npx" });
     }
 
     #[test]
